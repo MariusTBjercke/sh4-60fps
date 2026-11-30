@@ -1,0 +1,41 @@
+# Changelog
+
+## [0.1.0] - 2026-11-30
+
+First public release: Silent Hill 4: The Room (GOG, `SILENT HILL 4.exe` 1.0.0.1) with a real 60 Hz
+simulation and picture.
+
+### Added
+
+- A `d3d8.dll` proxy that loads the previous `d3d8.dll` (GOG's DirectX wrapper or sh4modloader's
+  framework) as `d3d8_upstream.dll`. It checks the original bytes of each of its 95 patch sites
+  before writing and never changes a game file. Patches whose bytes do not match are skipped and
+  logged.
+- 60 Hz simulation (`[time]`): scheduler period, `dt = 1/60` and the animation clip timebase. The
+  shared `1/30` reference constant is left alone.
+- `[fixes] window_look`: the crash on the second look out of the apartment window.
+- `[tick]`: things the game counts in ticks keep their stock speed at 60 Hz. These cover screen
+  fades, particle and hit-effect gates, first-person footsteps and head bob, dialogue pauses, the
+  interaction eye, the HP bar blink, the turn rate, player action animations (including the item
+  pickup prompt), the title menu, the street outside the window, the peephole and the look
+  speed.
+- `[tick] menus`: the title, load/save, options and in-game menus run at 30 Hz and switch back on
+  close.
+- F7 switches between 60 Hz and stock 30 Hz in game.
+- `[input] mouse_look`: the first-person look follows the mouse 1:1 (`mouse_sens_x/y`).
+- `[input] pan_key`: hold a key (left Alt in the shipped ini) to pan the third-person camera with
+  the mouse. `pan_invert_x/y` and `pan_range_x/y` adjust it, and `pan_level` turns the look
+  about the vertical.
+- `[keys]`: every hotkey can be set in the ini (F1..F24 or a virtual-key code, 0 = off).
+- `[dev] skip_intro`: skip the logo screens and the intro movie.
+- `sh4_60fps_install.bat` / `sh4_60fps_uninstall.bat` for the release zip. The shipped
+  `sh4_60fps.ini` turns the 60 Hz set on. Each fix has its own key.
+- Developer tools: per-frame telemetry, a Direct3D 8 call census, a record/replay interpolation
+  prototype (`[interp]`), and write, call and value watches (`[debug]`).
+
+### Known issues
+
+- Random draws happen per tick, so random events can roll twice as often at 60 Hz. The shake
+  while looking out of the window runs fast.
+- Loading videos and a few tick-counted effects are not adjusted yet
+  (`docs/re/TICK-RATE.md` §5.1).

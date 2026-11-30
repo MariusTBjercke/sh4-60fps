@@ -1,0 +1,41 @@
+# Machine-specific paths and settings (see config.example.toml)
+config.local.toml
+local/
+
+# Build output
+build/
+dist/
+*.obj
+*.pdb
+*.ilk
+*.exp
+*.lib
+*.dll
+*.exe
+src/sites.h
+
+# Runtime artifacts from the game folder
+*.log
+!docs/validation/**/*.log
+sh4_60fps.ini
+!dist-files/sh4_60fps.ini
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+
+# Editors and OS
+.vs/
+.vscode/
+*.user
+Thumbs.db
+desktop.ini
+
+# Personal notes: plans, status, handoffs, the pre-0.1.0 changelog. What others can use goes to
+# docs/re, docs/architecture or docs/validation instead.
+docs/local/
+docs/plans/
+
+# Claude Code: local permission overrides
+.claude/settings.local.json

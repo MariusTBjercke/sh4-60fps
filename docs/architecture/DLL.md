@@ -1,0 +1,336 @@
+# DLL design
+
+The deliverable is a 32-bit DLL loaded into `SILENT HILL 4.exe` that patches memory, never the file.
+This document is the contract for item `02`; it is written before the code so the skeleton starts
+from the constraints rather than discovering them.
+
+## Injection
+
+The game already loads `d3d8.dll` from its own folder (GOG ships a wrapper there) and imports
+`Direct3DCreate8` from it. The cleanest vector is a **proxy `d3d8.dll`**:
+
+1. `d3d8.dll` becomes our module.
+2. It `LoadLibrary`s the original wrapper, which must be renamed (the installer uses
+   `d3d8_upstream.dll`), and forwards every export to it — in practice `Direct3DCreate8` plus the
+   validation helpers.
+3. The device and scene calls still reach the GOG wrapper, so its features keep working.
+
+Alternative: `dinput8.dll`, which the game also loads from its folder. `d3d8.dll` is preferred
+because the presentation layer will need the device anyway. Do not require ASI loaders; the fewer
+moving parts between the game and the driver, the easier the A/B test.
+
+`plugins\OTSMod.dll` (sh4modloader) must keep working. Loading a second proxy in its place would
+break it; chaining avoids that.
+
+## Load modes and dependencies
+
+The mod must work on a clean GOG install, and it must coexist with sh4modloader. Those are two
+different loaders. The answer is **one core with two thin entry layers**, not one binary that
+guesses what it is, and not a plugin-only release.
+
+| Mode | How it loads | Depends on | Ships as |
+|---|---|---|---|
+| **Proxy (default)** | the game resolves `d3d8.dll` from its folder | the game, nothing else | `d3d8.dll` + an installer that renames the previous occupant |
+| **Plugin (optional)** | SH4Framework loads it from `plugins\` and calls `LoadPlugin`/`Update` | sh4modloader | `plugins\sh4_60fps.dll` |
+
+Why not one binary for both: the plugin ABI passes `std::vector<std::string>` **by value**
+(`?ExecuteCommand@@YGHV?$vector@…`), so a plugin must use the same dynamic `MSVCP140` ABI as the
+framework, while a proxy on a clean machine should not require the VC redist at all (static CRT).
+Two thin builds around a shared C core is the honest layout. The core never includes the other
+layer's entry code.
+
+The proxy never *requires* the framework, the GOG wrapper, or sh4modloader. It resolves whatever is
+below it and forwards; if nothing is there it falls back to the system `d3d8.dll`. A machine with
+the framework installed gets the same behaviour, just one link longer.
+
+The plugin mode is not a dependency either: it is a second artifact for people who already run
+sh4modloader, and the faster path to a per-frame entry point during development.
+
+## Upstream resolution (proxy mode)
+
+Load by **full path**, never by bare name — a bare `LoadLibrary("d3d8.dll")` resolves to ourselves.
+
+1. `d3d8_upstream.dll` — what the installer renamed the previous occupant to.
+2. `d3d8_framework.dll` — installs that used that convention.
+3. `ori_d3d8.dll` — GOG's wrapper, when it is present and no framework is above it.
+4. The system `d3d8.dll` (`%SystemRoot%\SysWOW64\d3d8.dll`) — last resort; the GOG wrapper's display
+   options are lost, so log it loudly.
+
+First hit wins and is logged with its hash. No hit: log `no upstream` and return null from
+`Direct3DCreate8` rather than crash.
+
+**Implementation note.** `DllMain` only *selects and hashes* the winner; the `LoadLibraryW` happens
+on the first exported call. Loading a DLL from `DllMain` runs the upstream's `DllMain` under the
+loader lock, and the framework itself loads `ori_d3d8.dll` and the plugins, so the proxy must not do
+that. The forwarders share one `INIT_ONCE`, so the load is still one-shot and thread-safe.
+
+## Install order
+
+sh4modloader first, then this mod. The framework's installer renames whatever is in the `d3d8.dll`
+slot to `ori_d3d8.dll`; running it after us shuffles the chain into a confusing (if usually still
+working) layout. `tools/install.ps1` detects and refuses an unknown occupant instead of guessing.
+
+## Load order (matters)
+
+1. `DllMain(DLL_PROCESS_ATTACH)`: select and hash the original module, read the ini, open the log.
+2. Verify every site in the embedded table (generated from `data/sites.json`): bytes at RVA must
+   match `original`. Record `ok`/`verify-failed` per site — including disabled ones, so the log
+   always says whether the table still fits the exe.
+3. `VirtualProtect` the page to `PAGE_EXECUTE_READWRITE`, write `patched`, restore protection.
+4. Install hooks (only for features that are on).
+5. Log one line per action and one summary line.
+
+`0x5D5248` is written during graphics init (`0x403169`), so the fps knob must patch the immediate
+there, or write the global after init from a frame hook. Patching the immediate is deterministic;
+prefer it.
+
+## Patch engine
+
+The table is generated from `data/sites.json` at build time (`tools\gen-sites.py` → `src/sites.h`),
+so there is exactly one source of truth.
+
+```c
+typedef struct {
+    const char* id;
+    uint32_t    rva;        // VA = 0x400000 + rva
+    uint8_t     original[8];
+    uint8_t     patched[8];
+    uint8_t     width;
+    uint8_t     section;    // .text / .rdata, for the protection call
+    uint8_t     enabled;    // from the ini
+} Sh4Site;
+```
+
+Rules:
+
+* Verify before write. On mismatch: skip that site, log `verify-failed <id>`, continue. A partial
+  patch is better than a corrupted process, and the log says which one is missing.
+* Verify disabled sites too, without writing them: the line ends in `(disabled)`. That is how the
+  skeleton proves the table still matches the exe while nothing is patched.
+* Write the smallest range: one byte for the scheduler, four for the constants.
+* Log both the VA and the original/patched bytes so a later session can diff against the docs.
+* Never patch in `DllMain` while another thread could be inside the patched function. The sites here
+  are start-up data or a constant read later; still, do the work before the game's init runs, which
+  `DllMain` satisfies.
+* Two summary lines always close the pass: `sites: n/n verified, m disabled` and
+  `patches: n applied, m disabled` (failure counts are appended only when non-zero).
+
+## Configuration
+
+`sh4_60fps.ini` next to the DLL. In the code every key is off by default (a missing key is off).
+The shipped `dist-files/sh4_60fps.ini` turns on the 60 Hz set: `[core] enabled`, the four
+`[time]` keys, `[fixes]`, every `[tick]` key, `mouse_look`, `pan_key = 0xA4` and `pan_level`.
+It leaves out the developer sections below (`[debug]`, `[interp]`, `[telemetry]`). The defaults
+in code are:
+
+```ini
+[core]
+enabled        = 0   ; master switch, off means "load and log only"
+log            = 0   ; 0 = summary, 1 = per-site, 2 = per-frame
+
+[time]
+present_fps    = 30  ; 30 = stock, 60 = scheduler at 60 Hz
+fps_global     = 30  ; 30 = stock dt; 60 = dt = 1/60, without touching 1/30
+legacy_130     = 0   ; 1 = legacy: also patch the 1/30 constants (old M1 experiment)
+anim_fps       = 30  ; 30 = stock clip timebase; 60 = patch the two 30.0f pushes
+experimental   = 0   ; 1 = allow tick-rate > 30 (strategy A / item 07)
+match_dt       = 0   ; legacy alias: 1 = fps_global 60 + legacy_130 1
+
+[fixes]
+window_look    = 0   ; 1 = window-view crash fix at 0x54FCB1, safe at 30 and 60
+
+[tick]
+fade           = 0   ; 1 = halve the loop fade step at 60 Hz (0x41514A)
+gates          = 0   ; 1 = double the particle/hit frame masks at 60 Hz
+step_ramp      = 0   ; 1 = halve the per-tick decrement of the third-person footstep slow-down (0x52EA11) at 60 Hz
+fp_bob         = 0   ; 1 = halve the first-person head-bob/footstep phase step (0x4FFCDB) at 60 Hz
+dialogue       = 0   ; 1 = actor dialogue block wait (0x44C4D4, wait * 30 / 30 ticks) follows the tick rate
+eye            = 0   ; 1 = first-person HUD icon pulse step (0x4F4D4F) -> DLL constant pi/12 * 30 / rate (the eye, owner-verified)
+hp_bar         = 0   ; 1 = HP bar blink (0x50E0F0): three sine steps and counter wraps scaled to the tick rate
+turn           = 0   ; 1 = player turn step per tick (movers 0x52D710, 0x534590, 0x534620) scaled to the tick rate
+title          = 0   ; 1 = title menu pulse (0x5289AA) and fade-in steps (0x52A80F, 0x52A841) scaled to the tick rate
+mouse          = 0   ; 1 = mouse counts per tick x 1/24 (0x5BD6D4, nine operands; -1/24 in the 1.0.0.1 cave 0x5B62A9) x rate/30, first-person look steps 1/15 and 0.1 x 30/rate
+peephole       = 0   ; 1 = peephole look gain 0.015/0.0075 and decay 0.9 per tick (0x508930, 0x508BC0) scaled to the tick rate
+street         = 0   ; 1 = street cars (0x54CD90) and pedestrians (0x550300) outside the window update 30 times per second (DLL callback wrappers)
+menus          = 0   ; 1 = switch to the stock 30 Hz simulation while the top-level state 0x01236D4C is 3 (title), 4 (load/save) or 5 (options), or 6 (in game) with the in-game menu state 0x0107BF54 != 0
+clip_time      = 0   ; 1 = 22 player-action CALL 0x55AE60 (clip frame x 1/fps) -> DLL FLD 1/30 (pickup prompt) and the four fps-relative crouch hold frames -> 28; needs anim_fps = 60
+
+[input]
+mouse_look     = 0   ; 1 = first-person look 1:1 with the mouse (0x52DBD0 via a wrapper on CALL 0x52E0B0 at 0x52DBE1)
+mouse_sens_x   = 100 ; percent of 1/360 rad per count (10..1000)
+mouse_sens_y   = 100
+pan_invert_x   = 0   ; 1 = flip the pan on that axis (0 = the view follows the mouse)
+pan_invert_y   = 0
+pan_range_x    = 45  ; pan limit in degrees (5..80); pan_range_y = 25 (5..60)
+pan_level      = 0   ; 1 = third-person look yaw about the vertical, pitch along the elevation (0x4FEDC0 on the level aim)
+pan_key        = 0   ; F1..F24 or a virtual-key code (0xA4 = left Alt): hold it and move the mouse to pan the third-person camera (0x5033C0, 0x503EA0)
+
+[keys]
+rate_toggle    = F7  ; 60 <-> 30 Hz in game; each key is F1..F24 or a virtual-key code, 0 = off
+watch          = F6  ; [debug] watch/exec capture
+redraw_cycle   = F8  ; [interp] redraw_targets mode
+blend_cycle    = F9  ; [interp] blend / replay / stock
+mark           = F11 ; [telemetry] marker row
+
+[dev]
+skip_intro     = 0   ; 1 = dev: boot to the title menu (0x42CCF1) and no attract movie (0x52A8AB); any tick rate
+
+[debug]
+watch1         = 0   ; hex address: F6 arms a hardware write watch on the main thread and logs the writers (observe only)
+watch2         = 0   ; a second address for the same watch
+exec1          = 0   ; hex address of a function: F6 also logs its callers and first two arguments (execute breakpoint)
+exec2          = 0   ; a second function
+trace1         = 0   ; hex address: log every change of this dword with time and tick (trace1..trace4, observe only)
+dialogue       = 0   ; 1 = log every subtitle line change / clear / re-arm and the line-script steps as "dlg:" (observe only)
+cam            = 0   ; 1 = log the third-person camera aim per tick while the pan key is held or the pan is returning, as "cam:" (observe only)
+entities       = 0   ; 1 = once a second, log every entity slot whose draw object moved: callback, position, speed per second and per tick, as "ent:" (observe only)
+
+[interp]
+camera         = 0   ; item 07 prototype (60/30 split; black frames, Q18)
+replay         = 0   ; item 07 replay v0: present each frame twice, the second a replay
+blend          = 0   ; item 07 replay v1: the first present blends ticks N-1/N (needs replay = 1; F9 cycles blend/replay/stock)
+redraw_targets = 2   ; offscreen targets the replay redraws: 0 none, 1 full-screen (streaks), 2 small (default), 3 all (streaks); F8 cycles
+actors         = 0   ; item 08
+
+[telemetry]
+csv            = 0   ; item 04
+flush_frames   = 600
+```
+
+Every key that changes behaviour must be independent, so an A/B run changes exactly one thing.
+
+### What the knobs do (0.9.0)
+
+`[core] enabled` is the master switch. With it at 1, each key maps to sites through a `knob` field
+in `data/sites.json` (generated into `Sh4Site.knob`); `src/enginefix.c` only decides whether each
+knob is active.
+
+| `enabled` | `present_fps` | `fps_global` | `legacy_130` | `anim_fps` | Sites enabled | Effect |
+|---|---|---|---|---|---|---|
+| 0 | any | any | any | any | none | Stock. Verify and log only. |
+| 1 | 30 | 30 | 0 | 30 | none (unless `window_look`) | Stock; the window fix can be A/B'd alone. |
+| 1 | 60 | 30 | 0 | 30 | scheduler | 60/30 split diagnostic (item 07): dt stays 1/30, so dt-scaled motion runs **2× fast**. |
+| 1 | 60 | 60 | 0 | 30 | scheduler + fps global | dt matches, but every clip still runs 2× (not recommended). |
+| 1 | 60 | 60 | 0 | 60 | scheduler + fps global + animation | **Strategy A baseline**: dt and clips match the 60 Hz tick, the shared `1/30` is untouched. |
+| 1 | 60 | 60 | 1 | any | + both 1/30 constants | Old M1 experiment; 48 of 66 readers break, the film grain covers half the screen. |
+
+`[fixes] window_look = 1` adds the window-tail site at any tick rate. `[tick] fade = 1` adds the
+loop-fade site whenever `present_fps = 60` (the fade runs in the loop, so the split needs it too);
+`[tick] gates = 1` adds the three frame-gate sites only when `fps_global = 60` (the simulation is
+actually ticking at 60). One key = one decision; the DLL logs the resulting knob state and warns on
+the dangerous combinations.
+
+Only 30 and 60 are accepted; any other `present_fps` is logged and treated as 30. A knob is
+all-or-nothing: if one site in a group fails verification, none of that group is written and the log
+says `blocked` / `group verify-failed`. `match_dt` is kept as the legacy alias for
+`fps_global = 60` + `legacy_130 = 1`, so old test ini files still reproduce the M1 experiment.
+
+After the writes, a one-shot probe thread waits for the loop to store its period in `0x610DDC`, then
+reads the period, the QPF (`0x13DC398`), the fps global (`0x5D5248`) and the frame counter
+(`0x013DC324`). It reads the engine's own values instead of recomputing them:
+
+```
+clock: period=166666 ticks = 16666 us, qpf=10000000, qpc_ok=1
+clock: fps_global=60 expected=60 match=yes dt=0.016667 frame=480
+```
+
+The probe starts only when a knob is active, and is stopped from `DllMain` detach. Per-frame
+telemetry is item 04; this is the item-03 proof that the clock actually moved.
+
+**In-game switch (0.9.1, `src/ticktoggle.c`).** With strategy A active and every site applied,
+`F7` (`[keys] rate_toggle`, game window focused) switches between the 60 Hz simulation and stock 30 Hz. A switch
+rewrites the scheduler, fps-global, animation, fade and gate sites (`patch_set`, which only
+writes over the original or patched bytes) and the live values those sites only set at start-up:
+the period `0x610DDC` (`qpf / fps`), the fps global `0x5D5248`, and the animation timebase that
+`0x417DF0` derives (`0xED57D4` fps, `0xED57D8` 1/fps, `0xED57DC` 7680/fps). Limits: a clip that
+is already playing keeps its cached step (`work+0x38`) until its next clip or rate change, and a
+timer already armed in ticks keeps its old length.
+
+```
+tick: stock 30 Hz simulation (rate key) at frame 845: period=333333 fps=30 anim step=256, 8/8 sites switched
+tick: 60 Hz simulation (rate key) at frame 1030: period=166666 fps=60 anim step=128, 8/8 sites switched
+```
+
+## Install and uninstall
+
+**Release zip.** `tools\package-release.ps1` builds `dist\sh4-60fps-<version>.zip`: the DLL as
+`sh4_60fps.dll`, the ini, `docs\README.txt`, the license and two batch files. In the game folder,
+`sh4_60fps_install.bat` renames the current `d3d8.dll` to `d3d8_upstream.dll` (only when that name
+is free), copies `sh4_60fps.dll` to `d3d8.dll` and writes the marker `sh4_60fps.installed`; run
+again, it only replaces `d3d8.dll`. `sh4_60fps_uninstall.bat` needs the marker, deletes
+`d3d8.dll` and renames `d3d8_upstream.dll` back. Both refuse while the game runs.
+
+**Development.** `tools\install.ps1` follows the scenario table in `docs/re/INSTALLED-STACK.md`: it hashes the
+occupant of the `d3d8.dll` slot, accepts SH4Framework or the GOG wrapper (full hashes in
+`docs/re/INSTALLED-STACK.md`), renames it to `d3d8_upstream.dll`, installs the proxy, creates the ini
+if it is absent, and writes `sh4_60fps.install.json`. That manifest records the DLL hash, the
+previous occupant and a snapshot of every top-level `.dll`/`.exe`/`.ini` plus `plugins\**\*.dll`.
+
+`tools\uninstall.ps1` refuses to run while the game is open, restores the occupant from
+`d3d8_upstream.dll`, removes the ini (only when the installer created it), the log and the manifest,
+and compares the module-stack hashes with the snapshot. It exits non-zero on any drift. The installer
+owns only these names: `d3d8.dll`, `d3d8_upstream.dll`, `sh4_60fps.ini`, `sh4_60fps.log`,
+`sh4_60fps.install.json`, plus the transient `d3d8.new.dll` staging file used to replace the proxy
+atomically. If the copy, ini or manifest step fails, the installer puts the previous `d3d8.dll` back.
+
+## Logging
+
+Plain text, `sh4_60fps.log` next to the DLL, flushed per line, `YYYY-MM-DD HH:MM:SS.mmm [thread]`
+prefix. One excerpt from the skeleton (paths shortened):
+
+```
+2026-11-25 16:38:24.818 [29612] sh4-60fps 0.2.0 loaded
+2026-11-25 16:38:24.818 [29612] dll: <game>\d3d8.dll size=148992 sha256=b028fd23...
+2026-11-25 16:38:24.820 [29612] build: SILENT HILL 4.exe size=2793472 sha256=1f84...6833 match=yes
+2026-11-25 16:38:24.820 [29612] chain: upstream <game>\d3d8_upstream.dll size=41472 sha256=2fe5...
+2026-11-25 16:38:24.820 [29612] ini: core.enabled=0 core.log=1
+2026-11-25 16:38:24.820 [29612] core: enabled=0, verify and log only
+2026-11-25 16:38:24.820 [29612] site sched-period-divisor   ok    VA 0x00414EFB  1E (disabled)
+2026-11-25 16:38:24.820 [29612] site fps-global-init        ok    VA 0x0040316F  1E 00 00 00 (disabled)
+2026-11-25 16:38:24.820 [29612] site dt-const-rdata         ok    VA 0x005B7E80  89 88 08 3D (disabled)
+2026-11-25 16:38:24.820 [29612] site dt-const-inline        ok    VA 0x004116BB  89 88 08 3D (disabled)
+2026-11-25 16:38:24.820 [29612] sites: 4/4 verified, 4 disabled
+2026-11-25 16:38:24.820 [29612] patches: 0 applied, 4 disabled
+2026-11-25 16:38:24.829 [29612] chain: loaded upstream <game>\d3d8_upstream.dll
+2026-11-25 16:38:24.829 [29612] proxy: Direct3DCreate8(0x000000DC) -> upstream
+2026-11-25 16:38:39.629 [29612] process exit
+```
+
+An enabled site replaces `(disabled)` with `original -> patched`:
+
+```
+site sched-period-divisor   ok    VA 0x00414EFB  1E -> 3C
+```
+
+A warning goes to `OutputDebugString` too, so a crash dump can be correlated.
+
+## Restore and unload
+
+Best effort only: restore the original bytes in `DLL_PROCESS_DETACH`. The game exits through
+`ExitProcess` in practice, so the restore is a courtesy for a dev loop, not a guarantee. Never rely
+on it for correctness.
+
+## What this DLL must not do
+
+* Write to the exe, the saves, or GOG's files (`dxcfg.ini`, `goginput.ini`).
+* Replace `d3d8.dll` without chaining to the original — the GOG wrapper provides the game's display
+  options, and the OTSMod plugin expects the game as it is.
+* Allocate in the game's address space without a documented owner: everything the DLL allocates is
+  freed on detach, or lives for the process lifetime and is listed in one place.
+* Touch input, saves, or the script/event data. This project changes presentation, not content.
+
+## Implementation status (2026-11-25)
+
+Items 02 and 03 are implemented in `src/`: `d3d8.def`, the generated `sites.h`, `log`, `ini`, `path`,
+`hash` (SHA-256 through CNG), `chain`, `patch`, `clock`, `proxy` (the four exports) and
+`enginefix.c` (`DllMain`). `build.bat` builds the proxy with the static CRT (`/MT`); `build.bat probe`
+builds the throwaway plugin probe under `src/probe/`.
+
+The export signatures are not guesses: the installed GOG wrapper's implementations return with
+`ret 4` (`Direct3DCreate8`), `ret 10h` (`ValidatePixelShader`, 4 args), `ret 14h`
+(`ValidateVertexShader`, 5 args) and `ret` (`DebugSetMute`, no args), and a `__stdcall` export must
+pop exactly what its caller pushed. `src/proxy.c` and `src/d3d8.def` follow that.
+
+Not implemented yet: telemetry (item 04) and every hook (05 onward). The knob mapping is complete;
+the audit of `0x5B7E80`'s readers is not, so `match_dt` stays an experiment. See
+`docs/validation/02-dll-skeleton-2026-11-25.md` and `docs/validation/03-time-base-knobs-2026-11-25.md`.

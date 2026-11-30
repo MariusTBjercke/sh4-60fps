@@ -1,0 +1,512 @@
+# Address map
+
+Every row was proven from the installed build during item `01` (2026-11-25). "Evidence" is the
+observation that pins it down, not a guess from the shape of the code. Re-run
+`python tools\verify-sites.py` after any game update: the byte rows in `data/sites.json` are the
+machine-checked subset of this table.
+
+Build: GOG, file version 1.0.0.1, 2 793 472 bytes, PE32, image base `0x00400000`, no ASLR.
+Reference: `docs/re/TIME-BASE.md` for the narrative.
+
+## Clock and frame loop
+
+| Address | Kind | What | Evidence |
+|---|---|---|---|
+| `0x414A50` | function | Main loop: messages, deadline gate, update+render, deadline advance | Decompiled; calls QPC and the device vtable |
+| `0x414EF9`–`0x414F0E` | code | `period = QPF / 30`; pushes `freq_lo, freq_hi, 0x1E, 0` | Disassembly at `0x414EF9`: `PUSH ESI; PUSH 0x1E; …; CALL 0x576B10` |
+| `0x414EFA` | immediate | The `30` in that division | `6A 1E`, verified in `data/sites.json` |
+| `0x576B10` | function | 64-bit divide helper (Ghidra labels it `__alldiv`) | Called with the four dwords above |
+| `0x576B10` note | — | Decompiler prints `__alldiv()` with no arguments | Read the pushes, not the pseudocode |
+| `0x610DDC` | dword | Frame period in QPC ticks (low 32 bits) | Written right after the division |
+| `0xECB330` / `0xECB334` | qword | Deadline (low/high) | Added to and compared in the loop |
+| `0x13DC390` / `0x13DC394` | qword | Current time (low/high) | Written per iteration, compared with deadline |
+| `0x13DC398` | qword | QPC frequency | Filled by `QueryPerformanceFrequency` |
+| `0xECB328` | dword | QPC available flag (0 = `timeGetTime` fallback) | Branches right after the frequency call |
+| `0xECB218` | dword | Makes the next period `2 × period` (15 Hz path) | Written/read at `0x4151F3`–`0x415223` only |
+| `0x610DE0` | dword | Set to 1 after a rendered frame | Only writer is the loop |
+| `0x00ED576C` | dword | Update-skip flag: nonzero skips the `0x42D1A0` state update and the `0x4EFBC0` frame update | Read at `0x4150E2` and `0x4150F9`; no writer in the exe. Item 07 toggles it externally to get 60 presents with 30 updates |
+| `0x4150FF` | code | `JNZ 0x415106` (`75 05`) skips `CALL 0x4EFBC0` when `0x00ED576C` is nonzero; patched to `90 90` by `data/sites.json` site `interp-keep-frame-update` so the frame update still runs on skipped simulation frames | Disassembly at `0x4150F9`–`0x415101`; site verified 5/5 |
+
+## The fps global
+
+| Address | Kind | What | Evidence |
+|---|---|---|---|
+| `0x5D5248` | dword | fps used by the whole engine (30) | `FUN_0055AE50` returns it; `0x403169` writes it |
+| `0x403169` | code | `MOV [0x5D5248], 0x1E` inside `FUN_00402F20` | Disassembly; immediate verified |
+| `0x55AE50` | function | `return fps;` | One-line decompile |
+| `0x55AE60` | function | `return 1.0 / fps;` | One-line decompile; ≥ 260 call sites |
+
+## Hard-coded 1/30
+
+| Address | Kind | What | Evidence |
+|---|---|---|---|
+| `0x5B7E80` | float in `.rdata` | `0.0333333f` (`0x3D088889`), shared by ≈ 66 readers | `search_byte_patterns 8988083D`; xref list |
+| `0x5B7E88` | float | `0.0666667f` (1/15), the next entry | Memory at `0x5B7E80` |
+| `0x4116BB` | immediate | `MOV [ESI+0x7DC560], 0x3D088889` in `FUN_00411600` | Disassembly; verified |
+| `0x614FE8`–`0x614FF4` | dwords | Derived time scale: `1/(fps × scale)` | `FUN_0045E830` writes, `FUN_0045E890` reads |
+
+**Correction (2026-11-29):** the float is mostly a **reference 30 Hz frame duration**, not a frame
+delta, and the global 1/60 patch is not safe. See "Strategy A → The 1/30 constant is overloaded".
+
+## Simulation tick
+
+| Address | Kind | What | Evidence |
+|---|---|---|---|
+| `0x42D1A0` | function | Per-tick state dispatch; increments the frame counter; calls the entity updater | Decompiled |
+| `0x611964` | pointer table (8 entries) | Game-state handlers: `0x42CCD0, 0x42CD40, 0x42CDE0, 0x42CE40, 0x42CF10, 0x42CFF0, 0x42D0E0, 0x42D180` | `read_memory 0x611964`; entries are data, not functions, in Ghidra |
+| `0x555C40` | function | Returns `DAT_01236D4C[DAT_01236D48]`, used as the index into the state table (`FUN_00555C40`) | Decompiled one-liner; called by `0x42D1A0` right before the table jump |
+| `0x013DC324` | dword | Frame counter, +1 per tick | Written at `0x42D1AC`, read at `0x53C250`, `0x545160` |
+| `0x553850` | function | Entity update manager: 300 slots, base `0x011B6424`, stride `0x430`, calls `update(entity)` | Decompiled loop with the 300 count |
+| `0x011B6424` | data | Slot array (300 × `0x430` bytes) | Base used by `0x553850` |
+
+## Examples of tick-counted logic
+
+| Address | What it assumes | Evidence |
+|---|---|---|
+| `0x53C250` | every 4th / every 32nd frame (`frame & 3`, `frame & 0x1F`) | Decompiled conditions |
+| `0x515A10` | `fps * 0.033333335 * 32` = 32 frames | Decompiled expression |
+| `0x534590` | `angle += speed * 0.033333335` per tick | Decompiled |
+| `0x545160` | reads the frame counter | `get_xrefs_to 0x013DC324` |
+
+## D3D8 device calls (item 04 evidence, 2026-11-25)
+
+The game presents through `IDirect3DDevice8` at `0x006E7D94`. Slot numbers are the DirectX 8 SDK
+order (`d3d8.h`), and item 04's telemetry rows at 30 and 60 Hz prove the hook points fire.
+
+| Address | Kind | What | Evidence |
+|---|---|---|---|
+| `0x006E7D94` | dword | `IDirect3DDevice8 *` | read by the loop and the render helpers; written after device creation |
+| `0x40317E`, `0x4031C1` | call sites | `IDirect3D8::CreateDevice`, slot 15 (`+0x3C`), inside `FUN_00402F20` | disassembly; the `IDirect3D8` comes from `Direct3DCreate8` at `0x414ED6` |
+| `0x4150B8`, `0x4150C8` | call sites | `BeginScene`, slot 34 (`+0x88`), `this` only | disassembly |
+| `0x55ABF0` | function | per-frame render/present path | decompiled |
+| `0x55ADC5` | call site | `EndScene`, slot 35 (`+0x8C`) | disassembly |
+| `0x55ADDB` | call site | `Present`, slot 15 (`+0x3C`), args `this,0,0,0,0` | disassembly |
+| `0x55ADE9` | call site | `Clear`, slot 36 (`+0x90`) | disassembly |
+| `0x555C40` | function | returns `DAT_01236D4C[DAT_01236D48]` (game state index) | decompiled |
+| `0x01236D48` | dword | Game state index | read by `0x555C40` |
+| `0x01236D4C` | int array | Game state table | indexed by `0x555C40` |
+
+`0x55ABF0` also calls `SetTextureStageState` (slot 63, `+0xFC`) in a batch; item 04 forwards it and
+every other slot through a copied vtable. `docs/architecture/TELEMETRY.md` lists the two wrapped
+slots (Present 15, BeginScene 34) and the CreateDevice wrapper.
+
+## Scene renderer reconnaissance (item 06, 2026-11-25)
+
+The first shader-constant uploads found by the Q1 pass are **light parameter blocks**, not the
+camera. This section records what is proven so the next pass does not repeat the false lead; the
+camera row is still open.
+
+| Address | Kind | What | Evidence |
+|---|---|---|---|
+| `0x426370` | function | Builds light parameter blocks: scans records at `0x00F3DA20` (stride `0xA0`, type 1), sorts the active ones, packs three float rows per light into `0x00F3E4B0` / `0x00F3E530` | Decompiled; copies fields `+0x40`, `+0x50`, `+0x60` (three vectors) |
+| `0x426AC0`, `0x426AE0` | functions | Copy the built blocks into scratch matrices at `0x00F52970` / `0x00F52930` through the matrix-copy pointer at `0x013DC3C4` | Decompiled |
+| `0x429590` | function | Uploads the blocks as `SetVertexShaderConstant`: registers `0x0E` and `0x12`, 3 constants each (the earlier camera lead); also builds a render list by entity type at `0x00F4E868` / `0x00F63680` | Disassembly at `0x429718` / `0x42972F`; `0x4296FB` copies blocks |
+| `0x4297C0`, `0x4297D0` | wrappers | Scene render entry points; both call `0x429590` | caller lists |
+| `0x4272E0` | function | Scene render dispatcher: copies `param_4` into `0x00F4E7A0`, updates the light state and calls the two wrappers | Decompiled; caller `0x429FA0` |
+| `0x429FA0` | function | Render setup for a block: stores `param_1[1]`/`param_1[2]` via `0x428170`/`0x428180` into `0x00F4E854`/`0x00F4E858`, updates light state, sets render states, calls `0x4272E0` | Decompiled; caller `0x55C650` |
+| `0x42A280`, `0x42A800` | functions | Submit/remove one scene object (type 1–6) into the renderer list at `0x00F8D618` | Decompiled |
+| `0x42A630` | function | Updates light/per-object values from an object at `+0xC` (fields `+0x30`..`+0x3C`) and the light records | Decompiled |
+| `0x426E20` | function | Render-state setup: `SetRenderState` (slot 50, `+0xC8`) and `SetTextureStageState` (slot 63, `+0xFC`) | Decompiled |
+| `0x00F8D5D0` | matrix | Zeroed matrix passed as `param_4` into the scene render; filled indirectly (camera/view candidate) | `read_memory` zero; xrefs `0x429E43`, `0x42A076` |
+| `0x00F4E854`, `0x00F4E858` | pointers | The two pointers taken from the render block by `0x429FA0`; the renderer's view/projection candidates | `0x428170`/`0x428180` write them |
+
+Open lead for Q1: the block passed to `0x429FA0` is `entity + 0xB4`; its fields `[1]` and `[2]`
+(`entity + 0xB8` / `entity + 0xBC`) are stored as the renderer's two pointers. This is **not yet
+proven** and is not in the table as a camera fact.
+
+**Correction (2026-11-25, later the same day):** the camera was found elsewhere — see "Transform
+pipeline" below. It is built in `0x42A0D0`/`0x41D0D0` and folded into the per-node palette. The
+render-block fields `+0xB8`/`+0xBC` remain unidentified render-block state; they are **not** the
+camera.
+
+## Transform pipeline (item 06, verified 2026-11-25)
+
+The renderer does not use `SetTransform` for the camera. The camera view and projection are
+combined and folded into the per-node 3x4 vertex-shader palette. Everything below is proven from
+the bytes/decompilation; none of it was watched live yet.
+
+**Correction (2026-11-29):** `0x42A0D0` is **one-time** setup; the live camera is `0x012E3E30`
+(pointer `0x012E4160`) and the per-frame path is `0x55BDF0` → `0x429DF0(0x012E4160)`. See
+"Strategy A → Live camera — corrected hook points".
+
+### Camera
+
+| Address | Kind | What | Evidence |
+|---|---|---|---|
+| `0x42A0D0` | function | Per-frame camera/scene setup: `0x41D150` initialises a 0x29C-byte camera object on the stack, `0x41D620` fills the camera state, `0x429DF0` builds the matrices | Decompiled |
+| `0x41D150` | function | Camera init: copies `DAT_00611250`, sets `+0x40..+0x50` (0.5019, 1.0, 1.1667, 50.0, 10000.0) and sets dirty bit `+0x280 & 1` | Decompiled |
+| `0x41D0D0` | function | If dirty: builds the view matrix at camera `+0xE0` via `0x4017F0`, calls `0x41CA90`/`0x41CB60`/`0x41CC30`, clears the bit, then `0x421730(camera+0x200, camera+0x60, camera+0xE0)` and `0x421730(camera+0x240, camera+0xA0, camera+0xE0)` | Decompiled |
+| `0x41D1D0` | function | Copies camera `+0xE0` into the view global `0x00F8D590` (`0x421710`) | Decompiled |
+| `0x429DF0` | function | `0x41D1D0(camera, 0xF8D590)`; builds the projection `0x00F8D510` via `0x41D200`/`0x41D510`/`0x421730`/`0x421710`; `0x421730(0xF8D5D0, 0xF8D510, 0xF8D590)` = projection × view; `0x575DC0(0xF8D590)` extracts the camera basis | Decompiled |
+| `0x42A0A0`, `0x42A0B0`, `0x42A0C0` | getters | Return `0x00F8D590` (view), `0x00F8D510` (projection), `0x00F8D580` (camera vector) | Decompiled |
+| `0x4272E0` | function | Copies `0xF8D590`→`0xF4E720`, `0xF8D510`→`0xF4E760`, `0xF8D5D0`→`0xF4E7A0`; `0x4017F0(0xF4E7E0, 0xF4E720)` | Decompiled |
+| `0x427E60` | function | Folds the view (`0xF4E720`) with the base matrix and each node palette matrix; stages 4x4s at `0xF8D094+0x14000` / `+0x6000` | Decompiled; calls through `0x13DC3F0` |
+| `0x4287F0` | function | Uploads the staged matrices as 3 constants per node (registers `0x22+3i`, source `0xF629C0 + index*0x40`) at `0x428E84`; draws with `DrawIndexedPrimitive` (slot 71, `+0x11C`) and `DrawIndexedPrimitiveUP` (slot 73, `+0x124`) | Disassembly `0x428E70`–`0x428E9B` |
+| `0x13DC3F0` | pointer | 4x4 multiply, installed by `0x402400`: SSE body `0x401120`, scalar body `0x401220` | Decompiled |
+
+**Runtime caveat (item 07, 2026-11-28).** `0xF8D590` is **not** a stable main-camera snapshot at
+`BeginScene`: the menu trace shows the identity matrix, and the first camera-blend run snapped
+1289 of 7001 frames with translation jumps up to 1391 units. Another render pass (shadow/reflection)
+or the menu path writes the same global before `BeginScene`. A camera hook must capture the main
+camera at `0x42A0D0` (camera setup) or at the main-scene draw, not at `BeginScene`.
+The mechanism is in "Drawing happens inside the tick" below: at `BeginScene` the global still holds
+the previous frame's last value.
+
+The camera path is therefore:
+
+```
+camera object (stack, 0x42A0D0)
+  +0xE0  view matrix, built by 0x4017F0 in 0x41D0D0
+        │  copied by 0x41D1D0
+        ▼
+0xF8D590 (view) ──┐
+0xF8D510 (projection, 0x429DF0) ├─ 0x421730 → 0xF8D5D0 (projection × view)
+0xF8D580 (camera vector, 0x42A0C0) ┘
+        │  copied by 0x4272E0
+        ▼
+0xF4E720 (view), 0xF4E760 (projection), 0xF4E7A0 (combined)
+        │  folded per node by 0x427E60
+        ▼
+staged 3x4 matrices at 0xF8D094+0x6000 / +0x14000
+        │  uploaded by 0x4287F0 at 0x428E84, 3 constants per node
+        ▼
+vertex shader registers c0x22..c0x5D, then DrawIndexedPrimitive
+```
+
+So there is no separate camera upload: the view+projection is pre-multiplied into each node's
+palette matrix and travels in the same 3-constant upload as the skinning palette. For item 07 the
+interpolation point is `0xF4E720` / `0xF8D590` (view) or the combined `0xF8D5D0` before
+`0x427E60`, not a D3D8 matrix slot.
+
+**Not decomposed yet:** the eye/at/up math inside `0x4017F0` and the camera-state fill in
+`0x41D620` (which feeds `0xF8D1E0`). The view matrix location and the copy/combine/upload chain
+are proven; the exact position/target source is not.
+
+### Node transforms
+
+The node has **no 4x4**. It stores a quaternion and a position; 4x4 matrices are materialised per
+node into a separate palette when drawing.
+
+| Offset | Field |
+|---|---|
+| `+0x00` | local quaternion |
+| `+0x10` | local position |
+| `+0x20` | local scale (3 floats + w) |
+| `+0x30` | world quaternion |
+| `+0x40` | world position |
+| `+0x50` | parent pointer |
+| `+0x54` | first child |
+| `+0x58` | next sibling |
+| `+0x5E` | u16 flags: `0x2` world quat valid, `0x4` world pos valid, `0x8`/`0x10` dirty |
+| `+0x5F` | bit 0 = has scale |
+
+| Address | Kind | What | Evidence |
+|---|---|---|---|
+| `0x41A150` | function | `node_composeWorldTransform(node)`: parent compose, world quat = parent world × local, world pos = parent world pos + rotate(local pos, parent world quat); scale parent path builds the parent 4x4 and transforms the local position | Decompiled; `[ESI+0x50]`, `+0x30`, `+0x40`, `+0x5E`, `+0x5F` |
+| `0x41A060` | function | `node_buildWorldMatrix4x4(node, out)`: quat→matrix, translation to `out+0x30`, `out+0x3C=1.0`; if scale, multiply by the scale matrix via `0x421730` | Decompiled; `+0x30..0x3C` |
+| `0x418100` | function | `model_getNode(model, index) = model[+0x10] + index*0x70`, count `model[+0x14]` | Decompiled |
+| `0x418440` | function | `model_buildNodeWorldMatrixArray(model, palette)`: for each node, `node_buildWorldMatrix4x4(node, palette)`; output stride `0x40` | Decompiled |
+| `0x4183F0` | function | `model_updateNodeWorldTransforms(model)`, called by the batch before the loop | Decompiled |
+
+### Palette and draw path
+
+| Address | Kind | What | Evidence |
+|---|---|---|---|
+| `0x429850` | function | Allocates `count * 0x40` for the matrix palette at `block[3]` (= draw object `+0xC0`); count from `modelFile+0xC` | Decompiled |
+| `0x55C782` | instruction | `MOV EAX,[EBX+0xE0]` (model pointer) before the fill | Disassembly |
+| `0x55C78C` / `0x55C794` | instructions | `MOV EDX,[EBX+0xC0]` (palette), `PUSH EDX; PUSH EAX; CALL 0x418440` | Disassembly |
+| `0x429FC8` / `0x429FED` | instructions | Render context `+0x04` = `[drawObject+0xC0]` (the palette) | Disassembly |
+| `0x55C7B4` / `0x55C7C1` | instructions | `LEA EAX,[EBX+0xB4]` (render block), `CALL 0x429FA0` | Disassembly |
+| `0x427E78` / `0x427F32` | instructions | `MOV EDI,[ECX+4]` (palette), `ADD EDI,0x40` per node; products staged | Disassembly |
+
+### Skinning
+
+Skinning is a **matrix palette**, not a CPU vertex loop. `0x4287F0` copies the staged 3x4
+matrices into `0xF629C0`, then for each chunk uploads 3 constants per bone at registers
+`0x22+3i` (stop at `0x5E`) from `0xF629C0 + index*0x40`, and draws with
+`DrawIndexedPrimitive` (slot 71) or `DrawIndexedPrimitiveUP` (slot 73). The upload instruction is
+`0x428E84` (`PUSH 3; PUSH source; PUSH register; PUSH device; CALL [EDX+0x13C]`). The palette
+therefore carries both the bone matrices and the folded camera view/projection.
+
+The earlier `0x429590` lead is **lights**, not skinning: it uploads registers `0x0E`/`0x12` with 3
+constants each from the light blocks (`0x426370`). Do not confuse the two 3-constant uploads.
+
+### Entity ownership (Q6)
+
+| Address | Kind | What | Evidence |
+|---|---|---|---|
+| `0x011B6020` | base | Entity slot base; stride `0x430`, 300 slots | `0x553A50` loop |
+| `0x011B6424` | walk base | `0x553850` starts at `0x011B6424` (= slot base + `0x404`), stride `0x10C` dwords = `0x430`; calls the update callback at `+0x404` with the slot base | Decompiled |
+| `0x553A50` | function | Finds a free slot, zeroes `0x430` bytes, sets `slot+0x400 = slot`, returns the slot | Decompiled |
+| `0x553940` | function | Bump allocator over the slot's first `0x400` bytes (max `0x100` per allocation); the draw object is the slot's first `0x100` bytes | Decompiled |
+| `0x55CA00` | function | `entity_attachModel(drawObject, ...)`: zeroes `0xF0` bytes, model at `+0x70`, render block at `+0xB4`, model pointer at `+0xE0`, links the node tree | Decompiled |
+| `0x55C1D0` | function | Passes the node count from `modelFile+0xC` to `0x417E40`, which sets `model+0x14` | Decompiled (subagent; `0x4CF770`) |
+| `0x53FAC0` | function | Concrete entity draw callback: `iVar1 = [slot+0x408]` (draw object), then `entity_drawModel(iVar1)` (`0x55C650`) | Decompiled |
+| `0x55C650` | function | `entity_drawModel`: fills the palette from `drawObject+0xE0`/`+0xC0`, submits the render block `+0xB4` | Decompiled |
+
+The drawn object **is** the entity slot's first `0x100` bytes; the slot, draw object, model, node
+array and palette are per-entity and stable across ticks. An interpolation history keyed on the
+slot base (or on the model/node pointer) is therefore valid. A runtime watchpoint on
+`[slot+0x408]+0xC0 + i*0x40` during a walk would confirm the live values, which this code-only pass
+did not do.
+
+### Drawing happens inside the tick (item 07, 2026-11-28)
+
+The engine has **no separate draw pass**. Each entity's per-tick callback both advances its state
+and submits its draw; the menu/intro handlers do the same. Skipping `0x42D1A0` therefore skips every
+scene draw, and `0x55ABF0` presents a frame that holds only what was drawn outside the tick. This is
+why the 60/30 split's extra frames are black.
+
+| Address | Kind | What | Evidence |
+|---|---|---|---|
+| `0x414A50` loop body | code | Per iteration: `BeginScene` (`0x4150B8`/`0x4150C8`), input/misc (`0x55AE20`, `0x554390`, `0x4059E0`, `0x553C70`), **`0x42D1A0` if `0xED576C == 0`**, `0x56E470`, `0x4EFBC0` if `0xED576C == 0`, `0x5697C0`, `0x56E950`, fade state machine `0x107BF60`, then `0x55ABF0` (EndScene, Present, Clear) | Disassembly `0x4150A0`–`0x41523B` |
+| `0x42D1A0` | function | State handler from `0x611964`, frame counter +1, then `0x553850(0)` | Decompiled |
+| `0x42D0E0` | function | State-6 (gameplay) handler: sub-state switch at `0x42D164`; one branch calls `0x4EFB80` | Disassembly |
+| `0x553850` | function | Walks 300 slots and calls `[slot+0x404](slot)` where `[slot+0x42A] == param` (category); called with `0` by `0x42D1A0` and with `2/4/8/0x10/0x20/0x40` from state code at `0x4EF880`–`0x4EF8F2` | Decompiled; disassembly |
+| `0x53FAC0` | function | Example callback: computes a fade from the object, sets node colour, **calls `entity_drawModel`**, then advances `obj+0xF4` and calls `_rand` via `0x4215D0` | Decompiled |
+| `0x4215D0` | function | `rand()` scaled to `[0, 0.99]` | Decompiled |
+| `0x55C650` | function | `entity_drawModel`; ≥ 40 callers, all inside entity/state callbacks (`0x53FAC0`, `0x542E70`, `0x54D5B0`, `0x54F770`, `0x54F990`, `0x550C70`, `0x45C870`–`0x45C960`, `0x4CF350`, `0x4D31C0`, `0x4EDD40`, …) | `get_xrefs_to 0x55C650` |
+| `0x4EFBC0` | function | Post-tick frame work: `0x566AE0`, `0x432010`, `0x565CD0`, `0x4D0030`, `0x50BE60`, `0x42AEA0`, then `0x558860`/`0x559DA0`/`0x559E90` (also called from `0x4053D0`, which runs right after `Present`) | Decompiled |
+
+Consequences:
+
+* There is no "draw only" entry point to call on the extra frame. Running a callback twice per tick
+  advances its counters and the C runtime RNG, so it changes gameplay.
+* `0xF8D590` at `BeginScene` holds whatever the **previous** frame's last draw left there, because
+  all camera setup and scene drawing happen after `BeginScene` inside the tick. That explains the
+  identity in menus and the alternating matrices seen by the first camera-blend run.
+* An extra presented frame can only show new content if it is produced at the D3D level (record
+  the tick frame's device calls and replay them, optionally with blended constants) or if the tick
+  itself runs more often (strategy A).
+
+## Screen grab and screen targets (item 07, code-level, 2026-11-28)
+
+Found while locating the replay's shadow streaks (Ghidra, decompiler plus disassembly).
+
+| Address | What |
+|---|---|
+| `0x4026D0` | device setup: `GetRenderTarget` (slot 32) → `0x006E7DA0` (backbuffer), `GetDepthStencilSurface` (33) → `0x006E7D9C` |
+| `0x4034F0` / `0x403440` | create the effect textures through `0x417480` (fmt 0x15, render-target usage): `0x013DC3A0` and `0x006E8DC4`/`0x006E8DC8` at screen size (`0x6E8DE0` × `0x6E8DD0`); `0x6E8DF0` 512², `0x6E8DF4` 4096², `0x6E8DF8` 256², `0x6E8DFC` 128² |
+| `0x403250` / `0x403360` | save and restore the four fixed-size textures through image surfaces around a reset (`CopyRects`, slot 28) |
+| `0x4036E0` | **screen grab**: `CopyRects(0x006E7DA0, {0,0,w,h}, 1, level 0 of 0x013DC3A0, NULL)`; returns the texture. 12 callers, among them `0x553390`, `0x565D70`, `0x50C640` |
+| `0x4037A0` (i) | `SetRenderTarget(0x006E8DC4[i], 0x006E7D9C)` then `Clear(colour, 0)` |
+| `0x403810` (i) | returns `0x006E8DC4[i]` (the screen target's texture) |
+| `0x565D70`, `0x50C640` | full-screen effects: grab → screen target 0 → blurred copies of the grab (offsets ±2 in 640×480 units, `0x563D20` / `0x564210`) → back to the backbuffer (`0x403780`) → the screen target drawn over it |
+| `0x50C640` (detail) | one draw (grab + 4 offset copies, mode `0x30002`) into screen target 0, then back to the backbuffer **without** drawing it: the target is sampled later in the frame; called from `0x50CDD0` |
+| `0x566B10` | grab → screen target 0 downscaled by 1..16 (one draw) → stretched back over the backbuffer |
+| `0x565F70` | grab → screen targets 1 and 0 (three draws) → blended over the backbuffer |
+| `0x564210` | draws the queued quads of `0x563D20` as `DrawPrimitiveUP` (slot 72, stride `0x1C`), one call per batch; sets blend (`0x403990`), the mode word via `0x404070` and texture stage 0 |
+
+The census matches it: the grab texture gets ~1.1 copies per window and is sampled after them;
+screen target 0 gets one clear and one stencil-enabled draw per gameplay window. Which effect
+draws the shadow, and the stencil writer, are not proven.
+
+## Window view (proven by the 60 Hz crash, 2026-11-25)
+
+The first 60 Hz owner run crashed on the second look out of the apartment window. The mechanism is a
+state machine whose "done" state has no handler and whose shared tail calls a render helper with an
+uninitialised stack word. Evidence: WER event `0xc0000005` at `0x0015C670`, dump
+`local\crash-28428.dmp`, `docs/validation/03-time-base-knobs-2026-11-25.md`.
+
+**Correction (2026-11-29):** the shared tail is reachable from the state-1 wait as well as from
+state 3, and state 3 is terminal (“pull-back finished”), not a second-look artifact. See
+"Strategy A → Window view — corrected mechanism".
+
+| Address | Kind | What | Evidence |
+|---|---|---|---|
+| `0x54F940` | function | Randomly enables the window-look mode (`0x010A5900`) when game state is 2 (5 %) | Decompiled |
+| `0x54FCD0` | function | Disables it: `FUN_0054F6A0()`, `0x010A5900 = 0`; does **not** reset the state at `+0x410` | Decompiled |
+| `0x54FCE0` | code (wrapper) | `if (0x010A5860) FUN_0054F770(); else if (0x010A5900) FUN_0054F990();` | Disassembled |
+| `0x54F6A0` | function | Clears `0x010A5860` and reinitialises the view globals | Decompiled |
+| `0x54F720` | function | Randomly enables the other view mode (`0x010A5860`, 20 %) | Decompiled |
+| `0x54F770` | function | Other view state machine; states 0/1 handled, state ≥ 2 calls `0x55C650` with no argument | Decompiled |
+| `0x54F990` | function | Window-look camera state machine; handles states 0, 1, 2 | Decompiled |
+| `0x54FCB1` | code | Tail for any other state: `MOV ESI,[ESP+0xC]; PUSH ESI; CALL 0x55C650`; `[ESP+0xC]` is never initialised | Disassembly + crash dump |
+| `0x54FCB6` | call site | The call that faulted; return address `0x54FCBB` | Dump stack |
+| `0x55C650` | function | Scene/render helper: checks non-null and 16-byte alignment, then reads `+0xE4`, `+0xB4`, `+0xC0` | Decompiled |
+| `0x55C670` | instruction | `TEST byte ptr [EBX+0xE4], 4` — the faulting instruction | Dump |
+| `0x011D56A0` | object | Window-view controller singleton: `+0x408` camera object, `+0x410` state | Dump |
+| `0x010A5860` | dword | Other view mode flag | xrefs |
+| `0x010A5900` | dword | Window-look mode flag | xrefs |
+| `0x010A5880` | dword | State-1 tick counter | Decompiled |
+| `0x010A5884` | dword | Random threshold for the shake (0x5A..0xF0 ticks) | Decompiled |
+| `0x010A5904` | float | View phase | Decompiled |
+| `0x010A58D0`–`0x010A58DC` | floats | Camera position/scale written per tick | Decompiled |
+| `0x010A5870`–`0x010A587C` | floats | Shake rotation vector | Decompiled |
+
+At the crash the state was `3`, the mode flag `0x010A5900` was 1, and the uninitialised word was
+`0xBF800000` (`-1.0f`). It passes `FUN_0055C650`'s non-null and 16-byte-alignment checks, so the
+first dereference at `0xBF8000E4` faults. The state is not reset when the mode is disabled, which is
+why a completed first look leaves the controller in state 3 and the second look faults.
+
+## Strategy A: tick-rate reconnaissance (2026-11-29)
+
+Companion to `docs/re/TICK-RATE.md`. Everything below was re-read from the installed build in this
+session.
+
+### Animation time base (Q4 answered)
+
+The clip player has its **own** timebase, independent of the fps global and of the four existing
+knobs.
+
+| Address | Kind | What | Evidence |
+|---|---|---|---|
+| `0x417DF0` | function | `sgAnimeSetTimeBase(fps)`: `0xED57D8 = 1/fps`; `0xED57DC = ftol(0xED57D8 × 7680.0)`; 30 → 256, 60 → 128 | `0x417E29 FST [0xED57D8]`; `0x417E2F FMUL [0x5B7884]`; `0x417E35 CALL 0x575E30`; `0x417E3A MOV [0xED57DC],EAX` |
+| `0x414E09`, `0x418C9C` | code | The only two callers pass `30.0f` (`PUSH 0x41F00000`): loop init and `sgAnimeInit` | disassembly; `get_function_xrefs 0x417DF0` returns exactly these two |
+| `0x4192A0` | function | `sgAnimeStep(work)`: `work+0x34 += work+0x38` once per tick; no dt | `0x4192B5/BA/BD/C6` |
+| `0x4180A0` | function | `sgAnimeSetRate(work, frames)`: `work+0x38 = ftol(0xED57DC × frames)` | `0x4180A9`–`0x4180B8` |
+| `0x418D10` | function | clip select: playhead `+0x34 = 0`, step `+0x38 = 0xED57DC` | decompiled |
+| `0x418E80`, `0x418570` | functions | pose evaluation at the playhead; key index `time >> 8`, fraction from the low byte | decompiled |
+| `0x44ECD0` | function | actor animation events: 4-byte entries `{u16 frame, u8 type, u8 arg}` at `[obj+0x18]`; fires on playhead crossing | decompiled; previous/current frame via `0x44E5A0`/`0x417F50` |
+| `0x00ED57D4` / `0x00ED57D8` / `0x00ED57DC` | dwords | animation timebase: source fps, `1/fps`, fixed-point step | |
+| `0x005B7884` | float | 7680.0f (`0x45F00000`), the fixed-point scale | `read_memory` |
+
+At 60 Hz with the stock timebase the clip advances 1.0 frame/tick = 2× wall-clock, and every
+playhead-crossing event fires 2×. Candidate fix: the two `PUSH 0x41F00000` immediates become
+`PUSH 0x42700000` (`00 00 F0 41` → `00 00 70 42`) when the tick is 60.
+
+### Player locomotion (Q17)
+
+Two mover implementations write the player object (`0x00FD5BA0` → `0x010A0F20`, stride `0x420`,
+set by `0x52CD30` at `0x52CD48`). Both are indirect callbacks with no static callers, so liveness
+is a runtime question.
+
+| Address | Kind | What | Evidence |
+|---|---|---|---|
+| `0x52EEE0` | function | builds the move parameters: `p[0]` forward, `p[2]` turn, `p[3]` strafe; forward is **dt-normalised**: `p[0] = (1/fps) × stick × 30.0` | `0x52F222 CALL 0x55AE60`; `0x52F227 FMUL [0x010A1A00]`; `0x52F22D FMUL [0x5B7508]` (30.0) |
+| `0x52D710` | function | mover B: `step = (1 + 0.3 × blend) × p[0] × 10.5`; heading `+= p[2] × 1/15` per tick | `0x52D89A FMUL [0x5C5BA8]` (10.5); `0x52D863 FMUL [0x5B7E88]` (1/15) |
+| `0x534590` | function | mover A state 0: `step = (1 + blend) × p[0] × 13.0`; heading `+= p[2] × 1/30` | `0x5345DA FMUL [0x5B7E5C]`; `0x5345A9 FMUL [0x5B7E80]` |
+| `0x534620` | function | mover A state 2: `9.099999`/tick gated by `0.9 < p[0]` | decompiled constant + gate |
+| `0x52DE20` / `0x534AE0` | functions | the two player ticks that call the movers; publish position and model | `0x52DFA0`, `0x534D3A` |
+| `0x5339D0` | function | collision/floor resolve, no dt | called at `0x52DF8F` |
+
+At 60 Hz the walk step halves correctly; mover B's turn keeps `1/15` per tick and doubles. That is
+the likely source of the 12.2 % shorter route (two turnarounds). Do not patch the global `0x5B7E88`
+(13 readers); patch the `0x52D865` operand to a DLL-owned 1/30 constant if mover B is confirmed.
+
+### Gait and footsteps (Q10 answered)
+
+Gait is **pose-driven**, not tick-gated. There is no camera bob oscillator; the eye motion is the
+animated body.
+
+| Address | Kind | What | Evidence |
+|---|---|---|---|
+| `0x535760` | function | footstep trigger: foot bone (node `0x16` / `0x18`, `0x55C370`) Y minus root Y, threshold 9.0 (28.0 in states 5/6); edge-latched at `0x010A1D60` / `0x010A1D61`; plays SE `0x9C4B` (room branch `0x9C4F`) through `0x56C9B0` | `0x5357C5 FLD/FSUB/FCOMP`; `0x535818 MOV byte [0x010A1D60],1` |
+| `0x530C60` | function | foot-plant smoother: `0x010A1B04 = 0.1·new + 0.9·old` per tick, added to the root node Y by `0x534AE0` | decompiled |
+| `0x531BF0` | function | foot-plant correction accumulates into `0x010A1B00` per tick, no dt | decompiled |
+| `0x534AE0` | function | player visual update; calls the footstep trigger and the step/turn integrator | caller of `0x535760`, `0x534590` |
+
+Because the trigger and the bob follow the clip, fixing the animation timebase (above) fixes both.
+`0x530C60` and `0x531BF0` converge 2× at 60 Hz but are cosmetic.
+
+### The 1/30 constant is overloaded
+
+`0x5B7E80` is **not** one “frame delta”. The 66 readers split into five jobs; the global patch to
+1/60 in the existing `match_dt` knob is wrong for most of them.
+
+| Class | Reads | Idiom | Keep 1/30 at 60 Hz? |
+|---|---|---|---|
+| Reference frame duration | 48 | `fps × 1/30 × N` | **yes** (yields `2N` ticks = `N/30` s) |
+| Seconds→ticks | 5 | `fps × fps × 1/30` | no — needs a local 1/60 |
+| True delta | 2 | `x += v × 1/30` | no — needs a local 1/60 |
+| Second-denominated | 5 | compares frames against `1/fps` dt | **yes** |
+| Not time | 6 | grid spacing, rows, fractions, curve terms | **yes** |
+
+Proof examples:
+
+| Address | What | Evidence |
+|---|---|---|
+| `0x515C40` | 8-frame fade budget `ROUND(fps × 0.033333335 × 8.0)`; 8 ticks at 30, 16 at 60 with 1/30, 8 at 60 with 1/60 | decompiled `0x515C75` |
+| `0x518E30` | state-4 fade/loader; `0x519071` computes `2 × fps × fps × 0.033333335` = 60 ticks at 30, 240 at 60 with 1/30, 120 with 1/60 | decompiled; function created at `0x518E30` |
+| `0x534590` | true delta: `obj+0x84 = param[2] × 0.033333335 + obj+0x84` | decompiled; `0x5345A9` FMUL |
+| `0x567040` | film grain: 30 × 40 quad grid, row step `height × 0.033333335`; 1/60 covers half the height | decompiled; `0x567136` FMUL |
+| `0x4116BB` | QPF-failure fallback in `0x411600`, not a frame constant; success path writes `1/QPF` | `0x411692 FILD qword [EDI]; FDIVR 1.0; FSTP`; `0x4116B5` only in the failure branch |
+| `0x614FF0` | derived `1/(fps × scale)`, writer `0x45E830`, reader `0x45E890`; recomputed from fps | decompiled |
+
+### Loop fade and frame counter
+
+| Address | Kind | What | Evidence |
+|---|---|---|---|
+| `0x415110`–`0x4151BD` | code | fade state machine in the main loop; state 2 does `0xED5770 += 4` until `0x80`; state 3 runs the subsystem-reset batch | disassembly; `0x415148 ADD EAX,4` |
+| `0x01514A` | immediate | the `4` (patch to 2 for 60 Hz: 32 ticks → 64 ticks, same 1.067 s) | |
+| `0x013DC324` | dword | frame counter: exactly 2 readers (`0x53C577`, `0x53C65B` in `0x53C250`; `0x5455B7` in `0x545160`) and 2 writers (`0x42D1AC`/`0x42D1B4` increment; `0x42CD17` zero in state 0) | xrefs; `0x42CCD0` decompiled |
+
+The two `(frame & N)` blocks in `0x53C250` are particle spawners (`0x430A40` / `0x4304F0`), not
+footsteps. The masks are `0x53C57D` (`03`) and `0x53C664` (`1F`); the melee-hit spark gate in
+`0x545160` is `0x5455BD` (`03`). At 60 Hz change them to `07`, `3F`, `07` to keep the wall-clock
+rate.
+
+### Window view — corrected mechanism
+
+The crash is **not** “the second look enters state 3”. State 3 is terminal (“pull-back finished”:
+the object moves from −2000 to −1200 at 15/tick, ~54 ticks). Both the state-1 wait path
+(`0x54FABC`) and every state ≥ 3 (`0x54FA13`) converge on the same tail at `0x54FCB1`, which loads
+the never-written `[ESP+0xC]` and calls `0x55C650`.
+
+| Address | Kind | What |
+|---|---|---|
+| `0x54FCB1` | code | `MOV ESI,[ESP+0xC]; PUSH ESI; CALL 0x55C650`; `[ESP+0xC]` is never written |
+| `0x54FABC`, `0x54FA13` | code | state-1 wait and state ≥ 3 paths to the tail |
+| `0x54FA94` | instruction | state 2 → 3 when the object crosses −1200 |
+| `0x54FC97`, `0x54FBE1`, `0x54FA94` | instructions | the only writes to `+0x410` (0→1, 1→2, 2→3); no reset anywhere |
+| `0x55C65D` | instruction | `TEST EBX,EBX; JZ 0x55C828` — a null draw object returns immediately |
+
+Candidate fix: `0x54FCB1` `8B 74 24 0C` → `31 F6 90 90` (`XOR ESI,ESI; NOP; NOP`). Signature
+`8B E5 5D C3 8B 74 24 0C 56 E8` is unique at `0x54FCAD`. Safe at 30 Hz. The sibling machine
+`0x54F770` has the same shape at `0x54F925`, but its own transitions cannot reach it.
+
+### Live camera — corrected hook points
+
+`0x42A0D0` is **one-time setup**, not per-frame camera: its only caller is `0x414DF5`, before the
+loop starts. The live camera object is `0x012E3E30`; `0x012E4160` is a pointer to it, set once by
+`0x55BDB6` (`0x5A9360`). Per frame `0x55BDF0` calls `0x429DF0(0x012E4160)`, which copies the view
+`+0xE0` to `0xF8D590`, rebuilds the projection `0xF8D510`, and combines to `0xF8D5D0`. Callers of
+`0x55BDF0` are the table-driven camera callbacks `0x4EF7C0`, `0x4EF7F0`, `0x4F2D90`, `0x54BE40`,
+`0x4F70B0`. `0x41D620` fills the viewport/render block at `0x00F8D1E0` (2048×2048 extent, 512×448
+size), not camera state. A camera hook for item 07 belongs at `0x429DF0`/`0x55BDF0`, not
+`0x42A0D0`.
+
+### Game-state handler map (`0x611964`)
+
+| Address | State | What |
+|---|---|---|
+| `0x42CCD0` | 0 | boot/logos; zeroes frame counter `0x13DC324`; waits `0xFD5A64` |
+| `0x42CD40` | 1 | menu/attract; per-tick `0x519160` |
+| `0x42CDE0` | 2 | second menu screen; per-tick `0x5211B0` → `0x412EF0(0)` |
+| `0x42CE40` | 3 | loader: `0x56D770(0)` start, `0x56D7A0` poll, `0x52A760` destination |
+| `0x42CF10` | 4 | pre-game transition; menu overlay `0x570B80`/`0x570B90` |
+| `0x42CFF0` | 5 | transitional; sounds `0xF000F1E8`/`F1E9`, `0x573370(1)` gate |
+| `0x42D0E0` | 6 | gameplay; sub-state 2 calls `0x4EFB80` every tick |
+| `0x42D180` | 7 | `PostMessageA(hwnd, 0x10, 1, 1)` — quit |
+
+The gameplay event system is `0x4EFB80` with a 16-entry phase table at `0x62BC64`; scene boot is
+phases 1–3 (`0x4EFA30` → `0x50DB10`, `0x5278C0`, `0x4CD060`), normal play is phase 10
+(`0x4EF880`). No generic script bytecode VM was found; event data is `event_*.bin`.
+
+### In-game menu state (2026-11-30, code-level)
+
+| VA | Kind | Meaning | Evidence |
+|---|---|---|---|
+| `0x0107BF54` | int | In-game menu state: 0 playing, -1 request pending, 1 script-driven, 2 pause, 3 memo/map, 5 items, 6 options, 8 closing, 9 quit prompt | `0x4F9110` switch; the owner's 0.9.19 trace showed the state stack unchanged while these menus were open |
+| `0x0107BF58` | int | Requested menu, copied to `0x0107BF54` on the next tick | written by `0x4F8BA0` (buttons), `0x4F8DD0` (script) |
+| `0x0107BF5C` | code ptr | Per-tick callback while a menu is open | set by `0x4F8E40` (`0x4D0C80`) |
+| `0x0107BF68` | int | Pause-menu cursor 0..4 (resume, options, memos, map, quit) | `0x4F8E90` |
+| `0x0107BF6C` | int | Memo/map mode 1/2 for state 3 | `0x4F8BA0`, `0x4F8E90` |
+| `0x4F9110` | function | Menu state machine, every tick from `0x4EF980` | decompiled |
+| `0x4F8DB0` | function | `return [0x0107BF54] > 0` | decompiled |
+
+Used by `[tick] menus` (0.9.20; `docs/validation/09-menus-2026-11-29.md`).
+
+## Not proven
+
+* What value `0x6E7DAC` receives at init (written from EBP at `0x403108`; no other writer) and
+  whether it is ever 0 in the owner's setup. `0xECB324` has no writer that stores a nonzero value,
+  so the `0x4151D9` double-step branch is unreachable in this build; `0xECB218` is then dead too.
+* Whether stock 30 Hz reaches window-view state 3 (it depends on the look length); the crash itself
+  is fixed by the `0x54FCB1` candidate.
+* Which player mover the slot calls (`0x52D710` vs `0x534590`); the 12.2 % route delta is strong
+  but indirect evidence for mover B.
+* Whether the head-bob cadence is entirely the animation timebase or a separate oscillator (Q10).
+* The exact local patches for the 2 true-delta and 5 seconds→ticks readers of `0x5B7E80` (Q22).
+* The RNG policy, the audio trigger paths, and the cutscene/event phase mapping (Q19–Q21).
+* The remaining 13 readers of `0x5B7E88` (1/15) if mover B is ever fixed at the source.

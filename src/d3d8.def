@@ -1,0 +1,8 @@
+; Exports of the d3d8 slot. The names are plain so the game's import table
+; resolves them; the targets are the decorated __stdcall symbols, so the
+; argument counts in src/proxy.c are part of the ABI.
+EXPORTS
+    Direct3DCreate8   = _Direct3DCreate8@4
+    ValidatePixelShader  = _ValidatePixelShader@16
+    ValidateVertexShader = _ValidateVertexShader@20
+    DebugSetMute      = _DebugSetMute@0

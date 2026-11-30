@@ -1,0 +1,426 @@
+#include "chain.h"
+#include "clock.h"
+#include "dlgprobe.h"
+#include "hash.h"
+#include "ini.h"
+#include "interp.h"
+#include "log.h"
+#include "patch.h"
+#include "paths.h"
+#include "sh4.h"
+#include "sites.h"
+#include "telemetry.h"
+#include "ticktoggle.h"
+#include "watch.h"
+
+#include <stdio.h>
+#include <string.h>
+
+static Sh4Site g_sites[SH4_SITE_COUNT];
+
+typedef struct KnobState {
+    int present;      /* scheduler at 60 Hz */
+    int fps_global;   /* fps global / dt at 60 Hz */
+    int legacy_130;   /* shared 1/30 constants patched to 1/60 (legacy) */
+    int anim;         /* animation clip timebase at 60 Hz */
+    int window;       /* window-view tail fix */
+    int fade;         /* loop fade step compensated */
+    int gates;        /* frame-gate masks doubled */
+    int step_ramp;    /* player clip slow-down ramp compensated */
+    int fp_bob;       /* first-person bob/footstep phase compensated */
+    int interp;       /* item 07 60/30 split */
+    int skip_intro;   /* dev: boot straight to the title menu */
+    int dialogue;     /* actor dialogue block waits scaled to the tick rate */
+    int eye;          /* first-person HUD icon pulse scaled to the tick rate */
+    int hp_bar;       /* HP bar blink scaled to the tick rate */
+    int turn;         /* player turn step scaled to the tick rate */
+    int clip_time;    /* player-action clip frames converted with 1/30, not 1/fps */
+    int title;        /* title menu pulse and fade-in scaled to the tick rate */
+    int street;       /* street cars and pedestrians outside the window step 30 times per second */
+    int peephole;     /* peephole look gain and decay scaled to the tick rate */
+    int mouse;        /* mouse counts per tick scaled to the tick rate */
+    int mouse_look;   /* 1:1 first-person mouse look ([input] mouse_look) */
+    int mouse_pan;    /* third-person camera pan with the mouse while [input] pan_key is held */
+    int pan_level;    /* third-person look yaw about the vertical ([input] pan_level) */
+} KnobState;
+
+/* The knob -> site mapping lives in data/sites.json and is generated into
+ * Sh4Site.knob. This switch only decides whether the knob is active. */
+static int site_enabled(const Sh4Site *site, const KnobState *knobs)
+{
+    switch (site->knob) {
+    case SH4_KNOB_PRESENT_FPS:
+        return knobs->present;
+    case SH4_KNOB_FPS_GLOBAL:
+        return knobs->fps_global;
+    case SH4_KNOB_LEGACY_130:
+        return knobs->legacy_130;
+    case SH4_KNOB_ANIM_FPS:
+        return knobs->anim;
+    case SH4_KNOB_WINDOW_LOOK:
+        return knobs->window;
+    case SH4_KNOB_TICK_FADE:
+        return knobs->fade;
+    case SH4_KNOB_TICK_GATES:
+        return knobs->gates;
+    case SH4_KNOB_TICK_STEP_RAMP:
+        return knobs->step_ramp;
+    case SH4_KNOB_TICK_FP_BOB:
+        return knobs->fp_bob;
+    case SH4_KNOB_INTERP_CAMERA:
+        return knobs->interp;
+    case SH4_KNOB_DEV_SKIP_INTRO:
+        return knobs->skip_intro;
+    case SH4_KNOB_TICK_DIALOGUE:
+        return knobs->dialogue;
+    case SH4_KNOB_TICK_EYE:
+        return knobs->eye;
+    case SH4_KNOB_TICK_HP_BAR:
+        return knobs->hp_bar;
+    case SH4_KNOB_TICK_TURN:
+        return knobs->turn;
+    case SH4_KNOB_TICK_CLIP_TIME:
+        return knobs->clip_time;
+    case SH4_KNOB_TICK_TITLE:
+        return knobs->title;
+    case SH4_KNOB_TICK_STREET:
+        return knobs->street;
+    case SH4_KNOB_TICK_PEEPHOLE:
+        return knobs->peephole;
+    case SH4_KNOB_TICK_MOUSE:
+        return knobs->mouse;
+    case SH4_KNOB_INPUT_MOUSE_LOOK:
+        return knobs->mouse_look;
+    case SH4_KNOB_INPUT_MOUSE_PAN:
+        return knobs->mouse_pan;
+    case SH4_KNOB_INPUT_PAN_LEVEL:
+        return knobs->pan_level;
+    default:
+        return 0;
+    }
+}
+
+/* Strategy A state:
+ *   present_fps = 60       the loop runs at 60 Hz
+ *   fps_global  = 60       dt = 1/60, while 0x5B7E80 deliberately stays 1/30
+ *   anim_fps    = 60       the clip player's own 30.0f timebase becomes 60.0f
+ *   [fixes] window_look    the uninitialised window-view tail call
+ *   [tick] fade/gates      tick-counted presentation/effects compensation
+ * The legacy match_dt=1 key keeps the old M1 behaviour: fps global 60 plus both
+ * hard-coded 1/30 constants. Item 07 uses fps_global=30, match_dt=0. */
+static void resolve_knobs(const Sh4Config *config, KnobState *knobs, int *effective_fps)
+{
+    int fps = config->present_fps;
+    int want_fps_global = config->fps_global;
+    int want_legacy = config->legacy_130;
+
+    memset(knobs, 0, sizeof(*knobs));
+    *effective_fps = 30;
+
+    if (!config->core_enabled) {
+        log_line(0, "knobs: core disabled -> 0 sites enabled");
+        return;
+    }
+
+    /* The window-view tail fix is safe at every tick and can be A/B'd alone. */
+    knobs->window = config->window_look ? 1 : 0;
+    /* Dev only: the boot path and the title idle timer, independent of the tick. */
+    knobs->skip_intro = config->dev_skip_intro ? 1 : 0;
+    if (knobs->skip_intro) {
+        log_line(0, "knobs: [dev] skip_intro=1 -> boot to the title menu, no logos, no intro or "
+                    "attract movie");
+    }
+
+    /* Backwards compatibility: match_dt=1 meant fps global 60 plus both 1/30
+     * constants at 1/60. Keep exactly that behaviour under the old key. */
+    if (config->match_dt) {
+        want_fps_global = 60;
+        want_legacy = 1;
+    }
+    if (want_fps_global != 30 && want_fps_global != 60) {
+        log_warn("knobs: fps_global=%d is not 30 or 60; using 30", want_fps_global);
+        want_fps_global = 30;
+    }
+    if (config->anim_fps != 30 && config->anim_fps != 60) {
+        log_warn("knobs: anim_fps=%d is not 30 or 60; using 30", config->anim_fps);
+    }
+
+    if (fps != 30 && fps != 60) {
+        log_warn("knobs: present_fps=%d is not supported (30 or 60); using 30", fps);
+        fps = 30;
+    }
+    if (fps > 30 && !config->experimental) {
+        log_warn("knobs: present_fps=%d refused because experimental=0; using stock 30 "
+                 "(a raised tick rate changes game speed)", fps);
+        fps = 30;
+    }
+
+    if (fps == 30) {
+        if (want_fps_global != 30) {
+            log_warn("knobs: fps_global=60 ignored at present_fps=30");
+        }
+        if (want_legacy) {
+            log_warn("knobs: legacy_130=1 ignored at present_fps=30");
+        }
+        if (config->anim_fps != 30) {
+            log_warn("knobs: anim_fps=60 ignored at present_fps=30");
+        }
+        if (config->tick_fade || config->tick_gates || config->tick_step_ramp ||
+            config->tick_fp_bob || config->tick_dialogue || config->tick_eye ||
+            config->tick_hp_bar || config->tick_turn || config->tick_clip_time ||
+            config->tick_title || config->tick_street || config->tick_peephole ||
+            config->tick_mouse) {
+            log_warn("knobs: [tick] keys ignored at present_fps=30");
+        }
+        log_line(0, "knobs: present_fps=30 -> stock clock (window fix=%d, dev skip_intro=%d)",
+                 knobs->window, knobs->skip_intro);
+        return;
+    }
+
+    knobs->present = 1;
+    knobs->fps_global = want_fps_global == 60 ? 1 : 0;
+    knobs->legacy_130 = (knobs->fps_global && want_legacy) ? 1 : 0;
+    knobs->anim = (knobs->fps_global && config->anim_fps == 60) ? 1 : 0;
+    knobs->fade = config->tick_fade ? 1 : 0;
+    knobs->gates = (knobs->fps_global && config->tick_gates) ? 1 : 0;
+    knobs->step_ramp = (knobs->fps_global && config->tick_step_ramp) ? 1 : 0;
+    knobs->fp_bob = (knobs->fps_global && config->tick_fp_bob) ? 1 : 0;
+    knobs->dialogue = (knobs->fps_global && config->tick_dialogue) ? 1 : 0;
+    knobs->eye = (knobs->fps_global && config->tick_eye) ? 1 : 0;
+    knobs->hp_bar = (knobs->fps_global && config->tick_hp_bar) ? 1 : 0;
+    knobs->turn = (knobs->fps_global && config->tick_turn) ? 1 : 0;
+    /* Only correct while clip frames are 1/30 s, i.e. with the animation timebase fix. */
+    knobs->clip_time = (knobs->anim && config->tick_clip_time) ? 1 : 0;
+    knobs->title = (knobs->fps_global && config->tick_title) ? 1 : 0;
+    knobs->street = (knobs->fps_global && config->tick_street) ? 1 : 0;
+    knobs->peephole = (knobs->fps_global && config->tick_peephole) ? 1 : 0;
+    knobs->mouse = (knobs->fps_global && config->tick_mouse) ? 1 : 0;
+    knobs->mouse_look = config->input_mouse_look ? 1 : 0;
+    knobs->mouse_pan = config->input_pan_key != 0 ? 1 : 0;
+    knobs->pan_level = config->input_pan_level ? 1 : 0;
+    knobs->interp = (config->interp_camera == 1 || config->interp_camera == 2) &&
+                    !knobs->fps_global && !knobs->legacy_130;
+
+    *effective_fps = knobs->fps_global ? 60 : 30;
+
+    log_line(0, "knobs: present=%d fps_global=%d legacy_130=%d anim=%d window=%d fade=%d gates=%d "
+                "step_ramp=%d fp_bob=%d dialogue=%d eye=%d hp_bar=%d turn=%d clip_time=%d title=%d street=%d peephole=%d mouse=%d interp=%d", knobs->present, knobs->fps_global,
+             knobs->legacy_130, knobs->anim, knobs->window, knobs->fade, knobs->gates,
+             knobs->step_ramp, knobs->fp_bob, knobs->dialogue, knobs->eye, knobs->hp_bar, knobs->turn, knobs->clip_time, knobs->title, knobs->street, knobs->peephole, knobs->mouse, knobs->interp);
+    if (config->tick_clip_time && !knobs->anim) {
+        log_warn("knobs: [tick] clip_time=1 ignored because anim_fps is not 60 (clip frames are "
+                 "only 1/30 s with the animation timebase fix)");
+    }
+    if (config->tick_dialogue && !knobs->fps_global) {
+        log_warn("knobs: [tick] dialogue=1 ignored because the simulation is not at 60 Hz");
+    }
+
+    if (knobs->fps_global) {
+        log_line(0, "knobs: dt matches the 60 Hz tick; 0x5B7E80 stays 1/30 unless legacy_130=1");
+    } else {
+        log_warn("knobs: dt stays 1/30 while the loop runs at 60 Hz; dt-scaled motion runs 2x fast "
+                 "(split diagnostic, expected)");
+    }
+    if (knobs->legacy_130) {
+        log_warn("knobs: legacy_130 patches the shared 1/30 constant; 48 of its 66 readers are "
+                 "reference frame durations and will run at half the intended wall-clock length "
+                 "(the film grain covers half the screen). Keep it off for strategy A");
+    }
+    if (want_legacy && !knobs->fps_global) {
+        log_warn("knobs: legacy_130=1 ignored because fps_global is 30");
+    }
+    if (knobs->fps_global && !knobs->anim) {
+        log_warn("knobs: anim_fps=30 with fps_global=60: every clip and animation event runs 2x; "
+                 "set anim_fps=60 for a real 60 Hz simulation");
+    }
+    if (config->anim_fps == 60 && !knobs->fps_global) {
+        log_warn("knobs: anim_fps=60 ignored because fps_global is 30");
+    }
+    if (config->tick_fp_bob && !knobs->fps_global) {
+        log_warn("knobs: [tick] fp_bob=1 ignored because the simulation is not at 60 Hz");
+    }
+    if (config->tick_step_ramp && !knobs->fps_global) {
+        log_warn("knobs: [tick] step_ramp=1 ignored because the simulation is not at 60 Hz");
+    }
+    if (config->tick_gates && !knobs->fps_global) {
+        log_warn("knobs: [tick] gates=1 ignored because the simulation is not at 60 Hz");
+    }
+    if (knobs->interp) {
+        log_line(0, "knobs: interp camera=%d split active (fps_global=30, loop 60)",
+                 config->interp_camera);
+    }
+    if ((config->interp_camera == 1 || config->interp_camera == 2) && knobs->fps_global) {
+        log_warn("knobs: [interp] camera ignored because fps_global=60 (strategy A, not the split)");
+    }
+    if (config->interp_replay && knobs->fps_global) {
+        log_warn("knobs: [interp] replay ignored because fps_global=60 (replay needs the stock "
+                 "30 Hz tick)");
+    }
+}
+
+static void log_file_info(const wchar_t *label, const wchar_t *path,
+                          unsigned long long size, const char *sha256)
+{
+    if (sha256[0] != '\0') {
+        log_line(0, "%ls: %ls size=%llu sha256=%s", label, path, size, sha256);
+    } else {
+        log_warn("%ls: cannot read %ls", label, path);
+    }
+}
+
+static void on_process_attach(HINSTANCE instance)
+{
+    wchar_t dir[MAX_PATH];
+    wchar_t self[MAX_PATH];
+    wchar_t exe[MAX_PATH];
+    char self_sha256[65] = "";
+    char exe_sha256[65] = "";
+    unsigned long long self_size = 0;
+    unsigned long long exe_size = 0;
+    Sh4Config config;
+    Sh4PatchSummary summary;
+    KnobState knobs;
+    int effective_fps = 30;
+
+    if (!sh4_module_dir(instance, dir)) {
+        return;
+    }
+    log_open(dir);
+
+    log_line(0, "sh4-60fps %s loaded", SH4_VERSION);
+
+    if (GetModuleFileNameW(instance, self, MAX_PATH) > 0) {
+        sh4_file_info(self, &self_size, self_sha256);
+        log_file_info(L"dll", self, self_size, self_sha256);
+    }
+
+    exe[0] = L'\0';
+    if (sh4_path_join(exe, dir, SH4_EXE_NAME) && sh4_file_info(exe, &exe_size, exe_sha256)) {
+        int matches = exe_size == SH4_EXE_SIZE && _stricmp(exe_sha256, SH4_EXE_SHA256) == 0;
+        log_line(0, "build: %ls size=%llu sha256=%s match=%s", SH4_EXE_NAME, exe_size, exe_sha256,
+                 matches ? "yes" : "no");
+        if (!matches) {
+            log_warn("build: installed exe is not the build data/sites.json was verified against; "
+                     "the site lines below decide what is safe");
+        }
+    } else {
+        log_warn("build: cannot read %ls", exe);
+    }
+
+    chain_init(dir);
+
+    ini_defaults(&config);
+    ini_load(dir, &config);
+    ini_set_hotkeys(&config);
+    log_set_level(config.core_log);
+
+    log_line(0, "ini: core.enabled=%d core.log=%d", config.core_enabled, config.core_log);
+    log_line(0, "ini: keys rate_toggle=0x%02X watch=0x%02X redraw_cycle=0x%02X blend_cycle=0x%02X "
+                "mark=0x%02X", config.keys[SH4_KEY_RATE], config.keys[SH4_KEY_WATCH],
+             config.keys[SH4_KEY_REDRAW], config.keys[SH4_KEY_BLEND], config.keys[SH4_KEY_MARK]);
+    log_line(0, "ini: time.present_fps=%d fps_global=%d legacy_130=%d anim_fps=%d match_dt=%d "
+                "experimental=%d", config.present_fps, config.fps_global, config.legacy_130,
+             config.anim_fps, config.match_dt, config.experimental);
+    log_line(0, "ini: fixes.window_look=%d tick.fade=%d tick.gates=%d tick.step_ramp=%d "
+                "tick.fp_bob=%d tick.dialogue=%d tick.eye=%d tick.hp_bar=%d tick.turn=%d tick.clip_time=%d tick.title=%d tick.street=%d tick.peephole=%d tick.mouse=%d tick.menus=%d dev.skip_intro=%d",
+             config.window_look, config.tick_fade, config.tick_gates, config.tick_step_ramp,
+             config.tick_fp_bob, config.tick_dialogue, config.tick_eye, config.tick_hp_bar, config.tick_turn, config.tick_clip_time, config.tick_title, config.tick_street, config.tick_peephole, config.tick_mouse, config.tick_menus, config.dev_skip_intro);
+    log_line(0, "ini: interp.camera=%d interp.actors=%d interp.replay=%d interp.blend=%d "
+                "interp.redraw_targets=%d telemetry.csv=%d "
+                "telemetry.flush_frames=%d telemetry.census=%d",
+             config.interp_camera, config.interp_actors, config.interp_replay,
+             config.interp_blend, config.interp_redraw_targets,
+             config.telemetry_csv, config.telemetry_flush_frames, config.telemetry_census);
+    if (config.core_enabled) {
+        log_line(0, "core: enabled=1, knobs active");
+    } else {
+        log_line(0, "core: enabled=0, verify and log only");
+    }
+
+    resolve_knobs(&config, &knobs, &effective_fps);
+    if (!knobs.interp) {
+        config.interp_camera = 0;
+    }
+    if (knobs.fps_global) {
+        config.interp_replay = 0;
+    }
+
+    memcpy(g_sites, kSh4Sites, sizeof(g_sites));
+    for (int i = 0; i < SH4_SITE_COUNT; ++i) {
+        g_sites[i].enabled = (uint8_t)site_enabled(&g_sites[i], &knobs);
+    }
+    patch_set_mouse_look(config.input_mouse_sens_x, config.input_mouse_sens_y);
+    patch_set_debug_cam(config.debug_cam);
+    patch_set_mouse_pan(config.input_pan_key, config.input_pan_invert_x, config.input_pan_invert_y,
+                        config.input_pan_range_x, config.input_pan_range_y);
+    patch_bind_operands(g_sites, SH4_SITE_COUNT, effective_fps);
+    if (config.input_mouse_look) {
+        log_line(0, "input: first-person mouse look 1:1, sensitivity x %d%% y %d%% of 1/360 rad per count",
+                 config.input_mouse_sens_x, config.input_mouse_sens_y);
+    }
+    if (config.input_pan_key != 0) {
+        log_line(0, "input: third-person camera pan while key 0x%02X is held, range %d x %d degrees%s",
+                 config.input_pan_key, config.input_pan_range_x, config.input_pan_range_y,
+                 config.input_pan_level ? ", level aim" : "");
+    }
+
+    patch_apply(g_sites, SH4_SITE_COUNT, &summary);
+    log_line(0, "sites: %d/%d verified, %d disabled", summary.verified, summary.total,
+             summary.disabled);
+    if (summary.verify_failed != 0 || summary.write_failed != 0 || summary.blocked != 0) {
+        log_line(0, "patches: %d applied, %d disabled, %d blocked, %d verify-failed, %d write-failed",
+                 summary.applied, summary.disabled, summary.blocked, summary.verify_failed,
+                 summary.write_failed);
+    } else {
+        log_line(0, "patches: %d applied, %d disabled", summary.applied, summary.disabled);
+    }
+
+    if (knobs.present || knobs.fps_global) {
+        clock_probe_start(effective_fps);
+    }
+    if (knobs.present && knobs.fps_global && summary.verify_failed == 0 && summary.blocked == 0 &&
+        summary.write_failed == 0) {
+        tick_toggle_start(g_sites, SH4_SITE_COUNT, config.tick_menus);
+    }
+
+    watch_start(config.debug_watch1, config.debug_watch2, config.debug_exec1, config.debug_exec2);
+    if (config.debug_dialogue) {
+        dlg_probe_start();
+    }
+    trace_start(config.debug_trace);
+    if (config.debug_entities) {
+        entity_probe_start();
+    }
+    telemetry_configure(&config, dir, exe_sha256, self_sha256, &summary);
+    interp_configure(&config);
+}
+
+static void on_process_detach(int process_terminating)
+{
+    interp_shutdown();
+    telemetry_shutdown();
+    clock_probe_stop();
+    tick_toggle_stop();
+    watch_stop();
+    dlg_probe_stop();
+    trace_stop();
+    entity_probe_stop();
+    patch_restore();
+    if (process_terminating) {
+        log_line(0, "process exit");
+    } else {
+        log_line(0, "unloaded");
+    }
+    log_close();
+}
+
+BOOL WINAPI DllMain(HINSTANCE instance, DWORD reason, LPVOID reserved)
+{
+    if (reason == DLL_PROCESS_ATTACH) {
+        DisableThreadLibraryCalls(instance);
+        on_process_attach(instance);
+    } else if (reason == DLL_PROCESS_DETACH) {
+        on_process_detach(reserved != NULL);
+    }
+    return TRUE;
+}

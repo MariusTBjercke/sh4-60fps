@@ -1,0 +1,19 @@
+# Copy to config.local.toml (git-ignored) and fill in the paths for this machine.
+# config.local.toml is the only place machine-specific paths belong.
+
+[game]
+# The GOG build this project targets. tools/verify-sites.py checks the sha256 in
+# data/sites.json and reports a mismatch instead of patching blindly.
+exe = '<path-to-game>\SILENT HILL 4.exe'
+dir = '<path-to-game>'
+
+[ghidra]
+# Ghidra project that already has the exe imported and analysed.
+project = 'test'
+program = '/SH4/SILENT HILL 4.exe'
+# The MCP bridge's HTTP fallback (used when the MCP tools do not load).
+http = 'http://127.0.0.1:8089'
+
+[build]
+# Visual Studio with x86 tools. vcvars32.bat, not vcvars64.bat: the game is 32-bit.
+vcvars = 'C:\Program Files\Microsoft Visual Studio\18\Community\VC\Auxiliary\Build\vcvars32.bat'

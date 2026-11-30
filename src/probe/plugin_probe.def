@@ -1,0 +1,9 @@
+; Plain-name aliases for the four symbols SH4Framework resolves with
+; GetProcAddress (the framework's own DLL contains exactly these plain strings).
+; The C++-decorated names are exported by __declspec(dllexport) and match
+; plugins\OTSMod.dll's export names.
+EXPORTS
+    LoadPlugin     = ?LoadPlugin@@YGHH@Z
+    UnloadPlugin   = ?UnloadPlugin@@YGHXZ
+    Update         = ?Update@@YGHXZ
+    ExecuteCommand = ?ExecuteCommand@@YGHV?$vector@V?$basic_string@DU?$char_traits@D@std@@V?$allocator@D@2@@std@@V?$allocator@V?$basic_string@DU?$char_traits@D@std@@V?$allocator@D@2@@std@@@2@@std@@@Z

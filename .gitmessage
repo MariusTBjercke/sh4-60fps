@@ -1,0 +1,12 @@
+
+# <type>(<scope>): <summary, imperative, lowercase, no period>
+#
+# Why:
+#   <what was wrong or missing; the observation, with a log line or address>
+#
+# Verified:
+#   <the command or in-game check that proves it; or "untested, needs a game run">
+#
+# Types:  feat fix docs chore refactor test perf
+# Scopes: dll patches hooks interp tools re plan docs
+# One plan item = one commit. Delete these comments before committing.

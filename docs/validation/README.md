@@ -1,0 +1,50 @@
+# Validation evidence
+
+One file per test topic: `docs/validation/<topic>-<YYYY-MM-DD>.md`. The point is that a later
+session can tell what was actually observed, on which build, and what remains unexplained.
+
+Builds named 0.2.0–0.9.33 below are unreleased development builds from before the first public
+release, 0.1.0, which contains all of them.
+
+## Template
+
+```markdown
+# <topic> — <date>
+
+Build: DLL <version> (`build\sh4_60fps.dll`, sha256 <hash>), exe sha256 <hash>
+Config: <the ini section that differs from default, or "stock">
+Baseline: `docs/validation/<baseline file>` or "first run, see below"
+
+## What was run
+<command, or the human route: save name, corridor, actions>
+
+## Result
+<the numbers table, or the log excerpt in a fenced block>
+
+## Interpretation
+<what it shows; what it does not show>
+
+## Still open
+<the question this run did not answer, with a pointer to OPEN-QUESTIONS.md>
+```
+
+## Rules
+
+* Numbers, not adjectives. If the claim is "smoother", the file needs the present-interval
+  distribution or the tick/frame ratio that backs it.
+* Quote the log verbatim for anything surprising; paraphrase loses the detail that matters.
+* State what the run does **not** prove. A clean run of one corridor says nothing about the boss.
+* Name the plan item this evidence closes (the plan itself is kept locally).
+
+## Index
+
+| File | Topic | Item |
+|---|---|---|
+| `02-dll-skeleton-2026-11-25.md` | Proxy loads, chains to SH4Framework, verifies 4/4, plugin ABI probe | 02 |
+| `03-time-base-knobs-2026-11-25.md` | Five knob combinations; period_us 16666 / dt 0.016667 at 60 Hz; owner run and window-view crash | 03 |
+| `04-telemetry-2026-11-25.md` | Per-frame CSV, MARK, chunked flushes; stock vs 60 Hz present timing | 04 |
+| `first-ab-2026-11-25.md` | First measured route: stock 14.500 s vs 60 Hz tick 12.733 s; film grain at 60 Hz | 05 |
+| `07-camera-interpolation-2026-11-28.md` | Camera prototype: split works, extra frames are black, blend source unstable; keep-frame site insufficient | 07 |
+| `07-d3d8-census-2026-11-28.md` | D3D8 call census: 67 draws/frame, no dynamic resources, no locks after use, ≤ 226 KB UP data; record/replay feasible | 07 |
+| `07-replay-v0-2026-11-28.md` | Replay v0: smoke test (870/872 replayed) and the owner's gameplay run (3712/3714 replayed, 16.667 ms, no flicker, F1 works, 4 failed calls) | 07 |
+| `07-replay-v1-2026-11-28.md` | Replay v1 (VS constant blend, F9 toggle): owner's gameplay run, "an obvious difference"; 96.8 % of gameplay frames blended, 99.2 % of constant blocks matched, 16.667 ms pacing; second run: `CopyRects` failures all match live ones; shadow streaks caused by redrawing offscreen targets in the replay, fixed in 0.8.4; 0.8.5 redraw modes; 0.8.6 owner run: the full-screen redraw streaks, the small one does not (0.8.7 default) | 07 |

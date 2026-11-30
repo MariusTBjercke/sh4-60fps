@@ -1,0 +1,88 @@
+#pragma once
+
+#include <windows.h>
+
+/* sh4_60fps.ini: defaults from docs/architecture/DLL.md, "every key off". */
+
+/* [keys]: in-game hotkeys, each a Windows virtual-key code (0 = off). */
+enum {
+    SH4_KEY_RATE,   /* rate_toggle: 60 <-> 30 Hz (default F7) */
+    SH4_KEY_WATCH,  /* watch: [debug] watch/exec capture (default F6) */
+    SH4_KEY_REDRAW, /* redraw_cycle: [interp] redraw_targets mode (default F8) */
+    SH4_KEY_BLEND,  /* blend_cycle: [interp] replay/blend mode (default F9) */
+    SH4_KEY_MARK,   /* mark: [telemetry] marker row (default F11) */
+    SH4_KEY_COUNT
+};
+
+typedef struct Sh4Config {
+    int core_enabled;
+    int core_log;
+
+    int present_fps;
+    int match_dt;       /* legacy: 1 = fps_global 60 + legacy_130 1 (old M1 experiment) */
+    int experimental;
+    int fps_global;     /* 30 or 60: the fps global, i.e. dt = 1/fps_global */
+    int legacy_130;     /* 1 = legacy: patch the shared 1/30 constants to 1/60 */
+    int anim_fps;       /* 30 or 60: the animation clip timebase (0x417DF0) */
+    int window_look;    /* 1 = window-view crash fix (0x54FCB1) */
+    int tick_fade;      /* 1 = halve the loop fade step at 60 Hz (0x41514A) */
+    int tick_gates;     /* 1 = double the frame-gate masks at 60 Hz */
+    int tick_step_ramp; /* 1 = halve the per-tick decrement of the player clip slow-down at 60 Hz */
+    int tick_fp_bob;    /* 1 = halve the first-person head-bob/footstep phase step at 60 Hz */
+    int tick_dialogue;  /* 1 = actor dialogue block waits (0x44C4D4) scaled to the tick rate */
+    int tick_eye;       /* 1 = first-person HUD icon pulse (0x4F4D4F) scaled to the tick rate */
+    int tick_hp_bar;    /* 1 = HP bar blink (0x50E0F0) scaled to the tick rate */
+    int tick_turn;      /* 1 = player turn step (0x52D865, 0x5345AB, 0x534649) scaled to the tick rate */
+    int tick_clip_time; /* 1 = player-action clip frames to seconds with 1/30, not 1/fps (22 calls) */
+    int input_mouse_look;   /* [input] mouse_look: 1 = 1:1 first-person mouse look */
+    int input_mouse_sens_x; /* [input] mouse_sens_x: percent of 1/360 rad per count (default 100) */
+    int input_pan_invert_x; /* [input] pan_invert_x: 1 = flip that axis (0: the view follows the mouse) */
+    int input_pan_invert_y;
+    int input_pan_level;    /* [input] pan_level: 1 = third-person look yaw about the vertical */
+    int input_pan_range_x;  /* [input] pan_range_x: pan limit in degrees (default 45) */
+    int input_pan_range_y;  /* [input] pan_range_y: degrees (default 25) */
+    int input_pan_key;      /* [input] pan_key: virtual-key code that enables the third-person mouse pan (0 = off) */
+    int input_mouse_sens_y; /* [input] mouse_sens_y: percent (default 100) */
+    int tick_mouse;     /* 1 = mouse counts per tick (x 1/24, nine sites) scaled to the tick rate */
+    int tick_peephole;  /* 1 = peephole look gain/decay (0x508930, 0x508BC0) scaled to the tick rate */
+    int tick_street;    /* 1 = street cars/pedestrians outside the window update 30 times per second */
+    int tick_title;     /* 1 = title menu pulse (0x5289AA) and fade-in steps scaled to the tick rate */
+    int tick_menus;     /* 1 = run the stock 30 Hz simulation while a menu state is active */
+    int dev_skip_intro; /* 1 = dev: boot straight to the title menu, no attract movie */
+
+    int interp_camera;
+    int interp_actors;
+    int interp_replay;      /* 1: present each frame twice, the second a replay (item 07 v0) */
+    int interp_blend;       /* 1: the first present blends VS constants of ticks N-1 and N (v1) */
+    int interp_redraw_targets; /* 0 keep all offscreen targets, 1 redraw full-screen ones, 2 small ones (default), 3 all */
+
+    int telemetry_csv;
+    int telemetry_flush_frames;
+    int telemetry_census;   /* 1: count every D3D8 device call per frame (observe only) */
+    unsigned debug_watch1;  /* [debug] watch1: address for the F6 write watch (0 = off) */
+    unsigned debug_watch2;  /* [debug] watch2: second address */
+    unsigned debug_exec1;   /* [debug] exec1: function for the F6 call watch (0 = off) */
+    unsigned debug_exec2;   /* [debug] exec2: second function */
+    int debug_cam;          /* [debug] cam: 1 = log the third-person camera aim per tick while panning */
+    int debug_entities;     /* [debug] entities: 1 = log moving entity slots once a second */
+    int debug_dialogue;     /* [debug] dialogue: 1 = log subtitle/message changes (observe only) */
+    unsigned debug_trace[4]; /* [debug] trace1..trace4: dwords whose changes are logged */
+    wchar_t telemetry_dir[MAX_PATH];   /* empty: use <dll folder>\telemetry */
+    int keys[SH4_KEY_COUNT]; /* [keys]: virtual-key codes, 0 = off */
+
+    int file_loaded;      /* 1 when sh4_60fps.ini was read */
+    int unknown_keys;     /* count of keys that were not recognised */
+} Sh4Config;
+
+void ini_defaults(Sh4Config *config);
+
+/* Returns 1 when the file was read, 0 when it is absent (defaults stay).
+ * Problems are logged; they never abort the load. */
+int ini_load(const wchar_t *dir, Sh4Config *config);
+
+/* Makes the [keys] of a loaded config the live hotkeys. */
+void ini_set_hotkeys(const Sh4Config *config);
+/* Virtual-key code of a hotkey (SH4_KEY_*), 0 when it is off. */
+int sh4_hotkey(int which);
+/* 1 while that hotkey is held; always 0 when it is off. */
+int sh4_hotkey_down(int which);

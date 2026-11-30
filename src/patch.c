@@ -1,0 +1,864 @@
+#include "patch.h"
+
+#include "log.h"
+
+#include <math.h>
+#include <stdio.h>
+#include <string.h>
+#include <windows.h>
+
+typedef struct AppliedSite {
+    uint8_t *address;
+    uint8_t original[SH4_SITE_MAX_WIDTH];
+    uint8_t width;
+} AppliedSite;
+
+static AppliedSite g_applied[SH4_SITE_COUNT];
+static int g_applied_count;
+
+/* DLL-owned constants for operand sites; they live as long as the DLL. Each
+ * is the stock 30 Hz value scaled to the tick rate. */
+#define SH4_PI 3.14159265358979323846
+static volatile float g_eye_pulse_step; /* pi/12 per tick at 30 Hz (0x4F4D4F) */
+static volatile float g_hp_status_step; /* pi/32 (0x50E14E) */
+static volatile float g_hp_low_step;    /* pi/8  (0x50E1A9) */
+static volatile float g_hp_mid_step;    /* pi/12 (0x50E206) */
+static volatile float g_turn_step_15;   /* 1/15 (0x52D865, mover B) */
+static volatile float g_turn_step_30;   /* 1/30 (0x5345AB, 0x534649) */
+static volatile float g_title_pulse_step; /* pi/30 (0x5289AA, title menu pulse) */
+/* Peephole look (0x508930, 0x508BC0): offset = (offset + input * gain) * 0.9
+ * per tick. With n = rate/30 ticks per stock tick, decay d = 0.9^(1/n) and
+ * gain g' = 9 g (1 - d) / d give the same offset after n ticks as one stock
+ * tick (exact at 30 Hz: d = 0.9, g' = g). */
+static volatile float g_peep_gain;     /* 0.015 at 30 Hz */
+static volatile float g_peep_gain_v;   /* 0.0075 at 30 Hz */
+static volatile float g_peep_decay;    /* 0.9 at 30 Hz */
+/* Mouse counts of one tick to a stick value (0x5BD6D4 = 1/24): x rate/30 so a
+ * tick's value matches stock when a tick holds 30/rate of the counts. */
+static volatile float g_mouse_scale;   /* 1/24 at 30 Hz */
+static volatile float g_mouse_scale_neg; /* -1/24 at 30 Hz (the 1.0.0.1 mouse Y cave) */
+static volatile float g_fp_pitch_step; /* 0.1 at 30 Hz (first-person pitch per tick) */
+
+/* Clip frames (0x417FD0, playhead / 256) are 1/30 s at every tick rate once
+ * the animation timebase follows the rate, so the player-action code that
+ * multiplies them with 1/fps (0x55AE60) gets this instead. 0x55AE60 only
+ * touches ST0 (FILD; FDIVR; RET) and its callers may rely on that, so the
+ * replacement is a naked FLD; RET that changes nothing else either. */
+static float g_clip_seconds_per_frame = 1.0f / 30.0f;
+
+static __declspec(naked) void clip_seconds_per_frame(void)
+{
+    __asm {
+        fld dword ptr [g_clip_seconds_per_frame]
+        ret
+    }
+}
+
+/* Title ash particles (0x52A4D0, docs/re/TITLE-MENU.md): the simulation
+ * steps once per call with no dt, so the DLL calls it 30 times per second at
+ * any tick rate. Integer accumulator, so 60/120 Hz are exact. 0x52A4D0 takes
+ * no arguments; this is an ordinary cdecl function that preserves EBX, ESI,
+ * EDI and EBP like the original. */
+typedef void (__cdecl *GameVoidFn)(void);
+static int g_particle_rate = 30;
+static int g_particle_acc;
+
+static void __cdecl title_particles_fenced(void)
+{
+    GameVoidFn step = (GameVoidFn)(uintptr_t)0x0052A4D0u;
+    g_particle_acc += 30;
+    while (g_particle_acc >= g_particle_rate) {
+        g_particle_acc -= g_particle_rate;
+        step();
+    }
+}
+
+/* fps as the fenced simulation sees it: 30 steps per second. 0x55AE50 is
+ * MOV EAX,[fps]; RET, so the stub touches EAX only. */
+static __declspec(naked) void title_particle_fps(void)
+{
+    __asm {
+        mov eax, 30
+        ret
+    }
+}
+
+/* Street outside the apartment window (docs/validation/09-window-street-2026-11-30.md):
+ * the car (0x54CD90) and pedestrian (0x550300) update callbacks move per tick
+ * with no dt. The entity walker 0x553850 calls slot+0x404 (cdecl, the slot as
+ * the only argument) once per tick; these wrappers replace the pointer the
+ * spawners store and forward on 30 of every `rate` ticks, decided from the
+ * frame counter so every entity steps on the same ticks. The rate is read from
+ * the fps global each call, so F7 and the menu switch need no re-patching. */
+#define VA_FRAME_COUNTER 0x013DC324u
+#define VA_FPS_GLOBAL 0x005D5248u
+typedef void (__cdecl *GameSlotFn)(uint32_t slot);
+
+static int street_step_now(void)
+{
+    uint32_t frame = *(volatile uint32_t *)(uintptr_t)VA_FRAME_COUNTER;
+    int32_t rate = *(volatile int32_t *)(uintptr_t)VA_FPS_GLOBAL;
+    if (rate <= 30) {
+        return 1;
+    }
+    return ((uint64_t)frame * 30u) / (uint32_t)rate != ((uint64_t)(frame - 1u) * 30u) / (uint32_t)rate;
+}
+
+static void __cdecl street_car_fenced(uint32_t slot)
+{
+    if (street_step_now()) {
+        ((GameSlotFn)(uintptr_t)0x0054CD90u)(slot);
+    }
+}
+
+static void __cdecl street_ped_fenced(uint32_t slot)
+{
+    if (street_step_now()) {
+        ((GameSlotFn)(uintptr_t)0x00550300u)(slot);
+    }
+}
+
+/* [input] mouse_look: 1:1 first-person mouse look (docs/validation/09-mouse-2026-11-30.md).
+ * 0x52DBD0 turns yaw by look_x * kyaw and pitch by look_y * |look_y| * kpitch
+ * per tick; the wrapper sets look_x/look_y so those steps equal the mouse
+ * counts of the tick times the sensitivity (radians per count). The step
+ * factors are read from the live operands, so [tick] mouse and F7 are
+ * honoured. Default sensitivity 1/360 rad per count = the stock linear yaw. */
+#define VA_LOOK_INPUT 0x010A1890u      /* +0x10 look_y, +0x14 look_x */
+#define VA_MOUSE_DX 0x005FF270u
+#define VA_MOUSE_DY 0x005FF274u
+#define VA_INVERT_Y 0x01091AE6u        /* byte, options menu */
+#define VA_RUN_FACTOR 0x010A1A4Cu      /* [0x52EEE0 input + 0x4C] */
+typedef uint32_t (__cdecl *GameRetFn)(void);
+static float g_look_sens_x = (float)(1.0 / 360.0);
+static float g_look_sens_y = (float)(1.0 / 360.0);
+
+void patch_set_mouse_look(int percent_x, int percent_y)
+{
+    g_look_sens_x = (float)(percent_x / 100.0 / 360.0);
+    g_look_sens_y = (float)(percent_y / 100.0 / 360.0);
+}
+
+static float operand_float(uint32_t operand_va)
+{
+    const float *p = *(const float *const *)(uintptr_t)operand_va;
+    return *p;
+}
+
+static uint32_t __cdecl fp_look_input(void)
+{
+    uint32_t result = ((GameRetFn)(uintptr_t)0x0052E0B0u)();
+    int32_t dx = *(volatile int32_t *)(uintptr_t)VA_MOUSE_DX;
+    int32_t dy = *(volatile int32_t *)(uintptr_t)VA_MOUSE_DY;
+    float *look = (float *)(uintptr_t)VA_LOOK_INPUT;
+    if (dx != 0) {
+        float kyaw = operand_float(0x0052DC73u);
+        if (kyaw > 0.0f) {
+            look[5] = (float)dx * g_look_sens_x / kyaw;
+        }
+    }
+    if (dy != 0) {
+        float run = *(volatile float *)(uintptr_t)VA_RUN_FACTOR;
+        float kpitch = run != 0.0f
+                           ? run * operand_float(0x0052DC54u) * operand_float(0x0052DC5Au)
+                           : operand_float(0x0052DC35u);
+        if (kpitch < 0.0f) {
+            kpitch = -kpitch;
+        }
+        if (kpitch > 0.0f) {
+            /* stock: look_y = dy * (invert ? -1 : 1) * -1/24 */
+            int invert = *(volatile uint8_t *)(uintptr_t)VA_INVERT_Y != 0;
+            float sign = ((dy > 0) != invert) ? -1.0f : 1.0f;
+            float step = (float)(dy < 0 ? -dy : dy) * g_look_sens_y;
+            look[4] = sign * (float)sqrt(step / kpitch);
+        }
+    }
+    return result;
+}
+
+/* [input] pan_key: mouse pan of the stock third-person camera. 0x5033C0 (A)
+ * and 0x503EA0 (B) turn the aim by right-stick look offsets: yaw = stick_x *
+ * kx, pitch = stick_y * ky (A: 0.2793, -0.2618; B: 0.5236, -0.1396 rad), via
+ * 0x4FEDC0. The mouse never reaches them. While the key is held the mouse
+ * turns a pan angle in radians at the first-person sensitivity (mouse_sens,
+ * 1/360 rad per count at 100 %), the same in both cameras and on both axes,
+ * clamped to pan_range; on release it glides back. Each axis wrapper adds the
+ * pan as stick units of its own camera. Updated once per tick (frame
+ * counter). */
+typedef float (__cdecl *GameAxisFn)(int which);
+typedef void (__cdecl *GameAimFn)(float *out, const float *target, const float *eye, float yaw,
+                                  float pitch);
+#define VA_GAME_HWND 0x006E7D90u
+#define CAM_A_KX 0.27925268f
+#define CAM_A_KY (-0.2617994f)
+#define CAM_B_KX 0.5235988f
+#define CAM_B_KY (-0.13962634f)
+static int g_pan_key;
+static float g_pan_sign_x = 1.0f;  /* +1: the view follows the mouse (owner, 0.9.31) */
+static float g_pan_sign_y = 1.0f;
+static float g_pan_range_x = 0.785398f; /* radians */
+static float g_pan_range_y = 0.436332f;
+static float g_pan_yaw;   /* yaw argument of 0x4FEDC0, radians */
+static float g_pan_pitch; /* pitch argument, radians; positive looks up (owner run) */
+static uint32_t g_pan_frame;
+static int g_pan_held;
+static int32_t g_pan_dx;
+static int32_t g_pan_dy;
+static float g_pan_stick_x;
+static float g_pan_stick_y;
+/* [debug] cam: per-tick camera log while the pan key is held or the pan is
+ * not yet back at 0 (docs/validation/09-mouse-2026-11-30.md) */
+static int g_debug_cam;
+static unsigned g_debug_cam_lines;
+
+void patch_set_debug_cam(int on)
+{
+    g_debug_cam = on;
+}
+static WNDPROC g_pan_prev_proc;
+static int g_pan_hooked;
+
+void patch_set_mouse_pan(int vkey, int invert_x, int invert_y, int range_x_deg, int range_y_deg)
+{
+    g_pan_key = vkey;
+    g_pan_sign_x = invert_x ? -1.0f : 1.0f;
+    g_pan_sign_y = invert_y ? -1.0f : 1.0f;
+    g_pan_range_x = (float)(range_x_deg * SH4_PI / 180.0);
+    g_pan_range_y = (float)(range_y_deg * SH4_PI / 180.0);
+}
+
+/* With Alt as the pan key, releasing Alt alone would open the window menu
+ * (SC_KEYMENU) and swallow the next key; drop that one system command. */
+static LRESULT CALLBACK pan_wndproc(HWND hwnd, UINT msg, WPARAM wparam, LPARAM lparam)
+{
+    if (msg == WM_SYSCOMMAND && (wparam & 0xFFF0u) == SC_KEYMENU && lparam == 0) {
+        return 0;
+    }
+    return CallWindowProcA(g_pan_prev_proc, hwnd, msg, wparam, lparam);
+}
+
+static int pan_key_down(void)
+{
+    HWND game = *(HWND *)(uintptr_t)VA_GAME_HWND;
+    DWORD pid = 0;
+    HWND front = GetForegroundWindow();
+    if (front == NULL) {
+        return 0;
+    }
+    GetWindowThreadProcessId(front, &pid);
+    if (pid != GetCurrentProcessId()) {
+        return 0;
+    }
+    if (!g_pan_hooked && game != NULL) {
+        g_pan_hooked = 1;
+        if (g_pan_key == VK_MENU || g_pan_key == VK_LMENU || g_pan_key == VK_RMENU) {
+            g_pan_prev_proc = (WNDPROC)SetWindowLongPtrA(game, GWLP_WNDPROC, (LONG_PTR)pan_wndproc);
+        }
+    }
+    return g_pan_key != 0 && (GetAsyncKeyState(g_pan_key) & 0x8000) != 0;
+}
+
+static float clamp_range(float v, float range)
+{
+    return v > range ? range : (v < -range ? -range : v);
+}
+
+static void pan_update(void)
+{
+    uint32_t frame = *(volatile uint32_t *)(uintptr_t)VA_FRAME_COUNTER;
+    if (frame == g_pan_frame) {
+        return;
+    }
+    g_pan_frame = frame;
+    g_pan_held = pan_key_down();
+    g_pan_dx = 0;
+    g_pan_dy = 0;
+    if (g_pan_held) {
+        int32_t dx = *(volatile int32_t *)(uintptr_t)VA_MOUSE_DX;
+        int32_t dy = *(volatile int32_t *)(uintptr_t)VA_MOUSE_DY;
+        g_pan_dx = dx;
+        g_pan_dy = dy;
+        int invert = *(volatile uint8_t *)(uintptr_t)VA_INVERT_Y != 0;
+        g_pan_yaw += g_pan_sign_x * (float)dx * g_look_sens_x;
+        /* mouse up (dy < 0) looks up (positive pitch) */
+        g_pan_pitch += g_pan_sign_y * (float)(invert ? dy : -dy) * g_look_sens_y;
+    } else {
+        int32_t rate = *(volatile int32_t *)(uintptr_t)VA_FPS_GLOBAL;
+        float decay = (float)pow(0.8, 30.0 / (double)(rate > 0 ? rate : 30));
+        g_pan_yaw *= decay;
+        g_pan_pitch *= decay;
+        if (g_pan_yaw > -0.0005f && g_pan_yaw < 0.0005f) {
+            g_pan_yaw = 0.0f;
+        }
+        if (g_pan_pitch > -0.0005f && g_pan_pitch < 0.0005f) {
+            g_pan_pitch = 0.0f;
+        }
+    }
+    g_pan_yaw = clamp_range(g_pan_yaw, g_pan_range_x);
+    g_pan_pitch = clamp_range(g_pan_pitch, g_pan_range_y);
+}
+
+static float __cdecl cam_pan_x(int which)
+{
+    float v = ((GameAxisFn)(uintptr_t)0x004F86B0u)(which);
+    pan_update();
+    g_pan_stick_x = v;
+    return v + g_pan_yaw / CAM_A_KX;
+}
+
+static float __cdecl cam_pan_y(int which)
+{
+    float v = ((GameAxisFn)(uintptr_t)0x004F8700u)(which);
+    pan_update();
+    g_pan_stick_y = v;
+    return v + g_pan_pitch / CAM_A_KY;
+}
+
+static float __cdecl cam_pan_x_b(int which)
+{
+    float v = ((GameAxisFn)(uintptr_t)0x004F86B0u)(which);
+    pan_update();
+    g_pan_stick_x = v;
+    return v + g_pan_yaw / CAM_B_KX;
+}
+
+static float __cdecl cam_pan_y_b(int which)
+{
+    float v = ((GameAxisFn)(uintptr_t)0x004F8700u)(which);
+    pan_update();
+    g_pan_stick_y = v;
+    return v + g_pan_pitch / CAM_B_KY;
+}
+
+/* [input] pan_level: 0x4FEDC0 rotates inside a frame built from the aim, so
+ * on a camera that looks down the yaw turns around a tilted axis. Call it on
+ * the level (horizontal) aim with the elevation added to the pitch, then give
+ * the result the original length: yaw about the vertical, pitch along the
+ * elevation, and the stock aim when both offsets are 0. The sign that makes
+ * a positive pitch raise the aim is measured once with the game's function. */
+static int g_level_sign;
+
+static void cam_debug_line(char cam, const float *eye, const float *target, float yaw, float pitch,
+                           const float *out, double elevation)
+{
+    if (!g_debug_cam || g_debug_cam_lines >= 20000u) {
+        return;
+    }
+    if (!g_pan_held && g_pan_yaw == 0.0f && g_pan_pitch == 0.0f) {
+        return;
+    }
+    ++g_debug_cam_lines;
+    log_line(0, "cam: f=%u %c key=%d d=%d,%d stick=%.3f,%.3f pan=%.4f,%.4f yaw=%.4f pitch=%.4f "
+                "elev=%.4f eye=%.1f,%.1f,%.1f aim=%.1f,%.1f,%.1f out=%.1f,%.1f,%.1f",
+             *(volatile uint32_t *)(uintptr_t)VA_FRAME_COUNTER, cam, g_pan_held, g_pan_dx, g_pan_dy,
+             g_pan_stick_x, g_pan_stick_y, g_pan_yaw, g_pan_pitch, yaw, pitch, elevation, eye[0],
+             eye[1], eye[2], target[0] - eye[0], target[1] - eye[1], target[2] - eye[2],
+             out[0] - eye[0], out[1] - eye[1], out[2] - eye[2]);
+}
+
+static void cam_aim_level_impl(char cam, float *out, const float *target, const float *eye, float yaw,
+                               float pitch)
+{
+    GameAimFn aim = (GameAimFn)(uintptr_t)0x004FEDC0u;
+    float v[3];
+    float h;
+    float len;
+    float level[4];
+    float res[4];
+    double elevation;
+    if (g_level_sign == 0) {
+        float o[4] = {0.0f, 0.0f, 0.0f, 1.0f};
+        float t[4] = {0.0f, 0.0f, 10.0f, 1.0f};
+        float r[4] = {0.0f, 0.0f, 0.0f, 0.0f};
+        aim(r, t, o, 0.0f, 0.1f);
+        g_level_sign = r[1] > 0.0f ? 1 : -1;
+        log_line(0, "input: camera level aim, a positive pitch moves the aim %s in y",
+                 g_level_sign > 0 ? "up" : "down");
+    }
+    v[0] = target[0] - eye[0];
+    v[1] = target[1] - eye[1];
+    v[2] = target[2] - eye[2];
+    h = (float)sqrt((double)v[0] * v[0] + (double)v[2] * v[2]);
+    len = (float)sqrt((double)h * h + (double)v[1] * v[1]);
+    if (h < 0.0001f || len < 0.0001f) {
+        float t0[4] = {target[0], target[1], target[2], target[3]};
+        aim(out, target, eye, yaw, pitch);
+        cam_debug_line(cam, eye, t0, yaw, pitch, out, 0.0);
+        return;
+    }
+    elevation = atan2((double)v[1], (double)h);
+    level[0] = eye[0] + v[0];
+    level[1] = eye[1];
+    level[2] = eye[2] + v[2];
+    level[3] = target[3];
+    res[3] = out[3];
+    aim(res, level, eye, yaw, pitch + (float)(elevation * g_level_sign));
+    {
+        float t0[3] = {target[0], target[1], target[2]};
+        out[0] = eye[0] + (res[0] - eye[0]) * (len / h);
+        out[1] = eye[1] + (res[1] - eye[1]) * (len / h);
+        out[2] = eye[2] + (res[2] - eye[2]) * (len / h);
+        cam_debug_line(cam, eye, t0, yaw, pitch, out, elevation);
+    }
+}
+
+static void __cdecl cam_aim_level(float *out, const float *target, const float *eye, float yaw,
+                                  float pitch)
+{
+    cam_aim_level_impl('A', out, target, eye, yaw, pitch);
+}
+
+static void __cdecl cam_aim_level_b(float *out, const float *target, const float *eye, float yaw,
+                                    float pitch)
+{
+    cam_aim_level_impl('B', out, target, eye, yaw, pitch);
+}
+
+static uintptr_t image_base(void);
+
+/* period * rate / 30, rounded up to a power of two for an AND-mask wrap. The
+ * wrap only keeps the counter small; it must be a multiple of the sine period
+ * or the blink jumps once per wrap (logged when that happens, e.g. 75 Hz). */
+static uint32_t mask_wrap(const char *id, int period, int rate)
+{
+    uint32_t scaled = (uint32_t)((period * rate + 29) / 30);
+    uint32_t pow2 = 1;
+    while (pow2 < scaled) {
+        pow2 <<= 1;
+    }
+    if (pow2 != scaled || (period * rate) % 30 != 0) {
+        log_warn("site %s: wrap %d * %d / 30 is not a power of two; using %u (one jump per wrap)",
+                 id, period, rate, pow2);
+    }
+    return 0x80000000u | (pow2 - 1u);
+}
+
+/* The bit pattern of a float, for an immediate MOV of a float constant. */
+static uint32_t float_bits(float value)
+{
+    uint32_t bits;
+    memcpy(&bits, &value, sizeof(bits));
+    return bits;
+}
+
+static void put_u32(uint8_t *out, uint32_t value)
+{
+    out[0] = (uint8_t)(value & 0xFFu);
+    out[1] = (uint8_t)((value >> 8) & 0xFFu);
+    out[2] = (uint8_t)((value >> 16) & 0xFFu);
+    out[3] = (uint8_t)((value >> 24) & 0xFFu);
+}
+
+void patch_bind_operands(Sh4Site *sites, int count, int rate)
+{
+    double k;
+    if (rate <= 0) {
+        rate = 30;
+    }
+    k = 30.0 / (double)rate;
+    g_eye_pulse_step = (float)(SH4_PI / 12.0 * k);
+    g_hp_status_step = (float)(SH4_PI / 32.0 * k);
+    g_hp_low_step = (float)(SH4_PI / 8.0 * k);
+    g_hp_mid_step = (float)(SH4_PI / 12.0 * k);
+    g_turn_step_15 = (float)(1.0 / 15.0 * k);
+    g_turn_step_30 = (float)(1.0 / 30.0 * k);
+    g_title_pulse_step = (float)(SH4_PI / 30.0 * k);
+    {
+        double decay = pow(0.9, k);
+        g_peep_decay = (float)decay;
+        g_peep_gain = (float)(9.0 * 0.015 * (1.0 - decay) / decay);
+        g_peep_gain_v = (float)(9.0 * 0.0075 * (1.0 - decay) / decay);
+    }
+    g_mouse_scale = (float)(1.0 / 24.0 / k);
+    g_mouse_scale_neg = (float)(-1.0 / 24.0 / k);
+    g_fp_pitch_step = (float)(0.1 * k);
+    g_particle_rate = rate;
+    g_particle_acc = 0;
+
+    for (int i = 0; i < count; ++i) {
+        Sh4Site *site = &sites[i];
+        const volatile float *constant = NULL;
+        uint32_t imm = 0;
+        switch (site->operand) {
+        case SH4_OPERAND_EYE_PULSE_STEP:
+            constant = &g_eye_pulse_step;
+            break;
+        case SH4_OPERAND_HP_STATUS_STEP:
+            constant = &g_hp_status_step;
+            break;
+        case SH4_OPERAND_HP_LOW_STEP:
+            constant = &g_hp_low_step;
+            break;
+        case SH4_OPERAND_HP_MID_STEP:
+            constant = &g_hp_mid_step;
+            break;
+        case SH4_OPERAND_TURN_STEP_15:
+            constant = &g_turn_step_15;
+            break;
+        case SH4_OPERAND_TURN_STEP_30:
+            constant = &g_turn_step_30;
+            break;
+        case SH4_OPERAND_TITLE_PULSE_STEP:
+            constant = &g_title_pulse_step;
+            break;
+        case SH4_OPERAND_PEEP_GAIN:
+            constant = &g_peep_gain;
+            break;
+        case SH4_OPERAND_PEEP_GAIN_V:
+            constant = &g_peep_gain_v;
+            break;
+        case SH4_OPERAND_PEEP_DECAY:
+            constant = &g_peep_decay;
+            break;
+        case SH4_OPERAND_MOUSE_SCALE:
+            constant = &g_mouse_scale;
+            break;
+        case SH4_OPERAND_MOUSE_SCALE_NEG:
+            constant = &g_mouse_scale_neg;
+            break;
+        case SH4_OPERAND_FP_PITCH_STEP:
+            constant = &g_fp_pitch_step;
+            break;
+        case SH4_OPERAND_TITLE_FADE_IN:
+            imm = float_bits((float)(2.0 * k));
+            break;
+        case SH4_OPERAND_TITLE_FADE_FAST:
+            imm = float_bits((float)(6.0 * k));
+            break;
+        case SH4_OPERAND_TITLE_PARTICLE_CALL: {
+            uintptr_t next = image_base() + site->rva + 4u;
+            imm = (uint32_t)((uintptr_t)&title_particles_fenced - next);
+            break;
+        }
+        case SH4_OPERAND_STREET_CAR_CALLBACK:
+            imm = (uint32_t)(uintptr_t)&street_car_fenced;
+            break;
+        case SH4_OPERAND_STREET_PED_CALLBACK:
+            imm = (uint32_t)(uintptr_t)&street_ped_fenced;
+            break;
+        case SH4_OPERAND_CAM_PAN_X_CALL: {
+            uintptr_t next = image_base() + site->rva + 4u;
+            imm = (uint32_t)((uintptr_t)&cam_pan_x - next);
+            break;
+        }
+        case SH4_OPERAND_CAM_PAN_Y_CALL: {
+            uintptr_t next = image_base() + site->rva + 4u;
+            imm = (uint32_t)((uintptr_t)&cam_pan_y - next);
+            break;
+        }
+        case SH4_OPERAND_CAM_PAN_X_CALL_B: {
+            uintptr_t next = image_base() + site->rva + 4u;
+            imm = (uint32_t)((uintptr_t)&cam_pan_x_b - next);
+            break;
+        }
+        case SH4_OPERAND_CAM_PAN_Y_CALL_B: {
+            uintptr_t next = image_base() + site->rva + 4u;
+            imm = (uint32_t)((uintptr_t)&cam_pan_y_b - next);
+            break;
+        }
+        case SH4_OPERAND_CAM_LEVEL_CALL: {
+            uintptr_t next = image_base() + site->rva + 4u;
+            imm = (uint32_t)((uintptr_t)&cam_aim_level - next);
+            break;
+        }
+        case SH4_OPERAND_CAM_LEVEL_CALL_B: {
+            uintptr_t next = image_base() + site->rva + 4u;
+            imm = (uint32_t)((uintptr_t)&cam_aim_level_b - next);
+            break;
+        }
+        case SH4_OPERAND_FP_LOOK_INPUT_CALL: {
+            uintptr_t next = image_base() + site->rva + 4u;
+            imm = (uint32_t)((uintptr_t)&fp_look_input - next);
+            break;
+        }
+        case SH4_OPERAND_TITLE_PARTICLE_LIFE_CALL: {
+            uintptr_t next = image_base() + site->rva + 4u;
+            imm = (uint32_t)((uintptr_t)&title_particle_fps - next);
+            break;
+        }
+        case SH4_OPERAND_CLIP_SECONDS_CALL: {
+            /* rel32 of the CALL: target - address of the next instruction */
+            uintptr_t next = image_base() + site->rva + 4u;
+            imm = (uint32_t)((uintptr_t)&clip_seconds_per_frame - next);
+            break;
+        }
+        case SH4_OPERAND_HP_STATUS_WRAP:
+            imm = mask_wrap(site->id, 64, rate);
+            break;
+        case SH4_OPERAND_HP_LOW_WRAP:
+            imm = mask_wrap(site->id, 16, rate);
+            break;
+        case SH4_OPERAND_HP_MID_WRAP:
+            imm = (uint32_t)((24 * rate + 15) / 30);
+            break;
+        default:
+            continue;
+        }
+        if (constant != NULL) {
+            put_u32(site->patched, (uint32_t)(uintptr_t)constant);
+            log_line(1, "site %-22s operand -> DLL 0x%08X = %.7f (rate %d)", site->id,
+                     (unsigned)(uintptr_t)constant, *constant, rate);
+        } else {
+            put_u32(site->patched, imm);
+            log_line(1, "site %-22s immediate -> 0x%08X (rate %d)", site->id, imm, rate);
+        }
+    }
+}
+
+static uintptr_t image_base(void)
+{
+    return (uintptr_t)GetModuleHandleW(NULL);
+}
+
+static void hex_bytes(char *out, size_t capacity, const uint8_t *bytes, int width)
+{
+    size_t used = 0;
+
+    if (capacity == 0) {
+        return;
+    }
+    for (int i = 0; i < width; ++i) {
+        int written = _snprintf_s(out + used, capacity - used, _TRUNCATE,
+                                  i == 0 ? "%02X" : " %02X", (unsigned)bytes[i]);
+        if (written < 0) {
+            used = capacity - 1;
+            break;
+        }
+        used += (size_t)written;
+    }
+    out[used < capacity ? used : capacity - 1] = '\0';
+}
+
+static void *page_base(void *address)
+{
+    SYSTEM_INFO info;
+    GetSystemInfo(&info);
+    return (void *)((uintptr_t)address & ~(uintptr_t)(info.dwPageSize - 1));
+}
+
+static size_t page_span(void *address, size_t length)
+{
+    return length + ((uintptr_t)address - (uintptr_t)page_base(address));
+}
+
+static int protect_range(void *address, size_t length, DWORD protection, DWORD *old)
+{
+    return VirtualProtect(page_base(address), page_span(address, length), protection, old) != 0;
+}
+
+static const char *knob_name(int knob)
+{
+    switch (knob) {
+    case SH4_KNOB_PRESENT_FPS:
+        return "present_fps";
+    case SH4_KNOB_FPS_GLOBAL:
+        return "fps_global";
+    case SH4_KNOB_LEGACY_130:
+        return "legacy_130";
+    case SH4_KNOB_ANIM_FPS:
+        return "anim_fps";
+    case SH4_KNOB_WINDOW_LOOK:
+        return "window_look";
+    case SH4_KNOB_TICK_FADE:
+        return "tick_fade";
+    case SH4_KNOB_TICK_GATES:
+        return "tick_gates";
+    case SH4_KNOB_TICK_STEP_RAMP:
+        return "tick_step_ramp";
+    case SH4_KNOB_TICK_FP_BOB:
+        return "tick_fp_bob";
+    case SH4_KNOB_INTERP_CAMERA:
+        return "interp_camera";
+    case SH4_KNOB_DEV_SKIP_INTRO:
+        return "dev_skip_intro";
+    case SH4_KNOB_TICK_DIALOGUE:
+        return "tick_dialogue";
+    case SH4_KNOB_TICK_EYE:
+        return "tick_eye";
+    case SH4_KNOB_TICK_HP_BAR:
+        return "tick_hp_bar";
+    case SH4_KNOB_TICK_TURN:
+        return "tick_turn";
+    case SH4_KNOB_TICK_CLIP_TIME:
+        return "tick_clip_time";
+    case SH4_KNOB_TICK_TITLE:
+        return "tick_title";
+    case SH4_KNOB_TICK_STREET:
+        return "tick_street";
+    case SH4_KNOB_TICK_PEEPHOLE:
+        return "tick_peephole";
+    case SH4_KNOB_TICK_MOUSE:
+        return "tick_mouse";
+    case SH4_KNOB_INPUT_MOUSE_LOOK:
+        return "input_mouse_look";
+    case SH4_KNOB_INPUT_MOUSE_PAN:
+        return "input_mouse_pan";
+    case SH4_KNOB_INPUT_PAN_LEVEL:
+        return "input_pan_level";
+    default:
+        return "none";
+    }
+}
+
+void patch_apply(Sh4Site *sites, int count, Sh4PatchSummary *summary)
+{
+    uintptr_t base = image_base();
+    int verified[SH4_SITE_COUNT];
+    int group_failed[SH4_KNOB_COUNT];
+
+    memset(summary, 0, sizeof(*summary));
+    memset(verified, 0, sizeof(verified));
+    memset(group_failed, 0, sizeof(group_failed));
+    g_applied_count = 0;
+
+    log_line(1, "image base 0x%08X (data/sites.json assumes 0x%08X)", (unsigned)base,
+             (unsigned)SH4_IMAGE_BASE);
+
+    /* Pass 1: verify every site, enabled or not. Reading is always safe; only
+     * writing is gated. */
+    for (int i = 0; i < count; ++i) {
+        Sh4Site *site = &sites[i];
+        uint8_t *address = (uint8_t *)(base + site->rva);
+        char original[32];
+        char found[32];
+
+        ++summary->total;
+
+        if (memcmp(address, site->original, site->width) != 0) {
+            ++summary->verify_failed;
+            hex_bytes(original, sizeof(original), site->original, site->width);
+            hex_bytes(found, sizeof(found), address, site->width);
+            log_warn("site %s verify-failed VA 0x%08X expected %s found %s", site->id,
+                     (unsigned)(base + site->rva), original, found);
+            continue;
+        }
+
+        ++summary->verified;
+        verified[i] = 1;
+    }
+
+    /* A knob is one decision: if any site in the group no longer matches, do not
+     * half-apply the group. The failure is already logged above. */
+    for (int i = 0; i < count; ++i) {
+        if (sites[i].enabled && !verified[i] && sites[i].knob > SH4_KNOB_NONE &&
+            sites[i].knob < SH4_KNOB_COUNT) {
+            group_failed[sites[i].knob] = 1;
+        }
+    }
+    for (int knob = SH4_KNOB_PRESENT_FPS; knob < SH4_KNOB_COUNT; ++knob) {
+        if (group_failed[knob]) {
+            log_warn("knobs: the %s group is not applied because one of its sites failed "
+                     "verification", knob_name(knob));
+        }
+    }
+
+    /* Pass 2: write only what is enabled and whole. */
+    for (int i = 0; i < count; ++i) {
+        Sh4Site *site = &sites[i];
+        uint8_t *address = (uint8_t *)(base + site->rva);
+        char original[32];
+        char patched[32];
+
+        if (!site->enabled) {
+            ++summary->disabled;
+            hex_bytes(original, sizeof(original), site->original, site->width);
+            if (verified[i]) {
+                log_line(1, "site %-22s ok    VA 0x%08X  %s (disabled)", site->id,
+                         (unsigned)(base + site->rva), original);
+            } else {
+                log_line(1, "site %-22s verify-failed VA 0x%08X  %s (disabled)", site->id,
+                         (unsigned)(base + site->rva), original);
+            }
+            continue;
+        }
+        if (!verified[i]) {
+            continue;
+        }
+        if (site->knob > SH4_KNOB_NONE && site->knob < SH4_KNOB_COUNT &&
+            group_failed[site->knob]) {
+            ++summary->blocked;
+            hex_bytes(original, sizeof(original), site->original, site->width);
+            log_line(1, "site %-22s blocked VA 0x%08X  %s (group verify-failed)", site->id,
+                     (unsigned)(base + site->rva), original);
+            continue;
+        }
+
+        {
+            DWORD old_protection = 0;
+            DWORD ignored = 0;
+
+            if (!protect_range(address, site->width, PAGE_EXECUTE_READWRITE, &old_protection)) {
+                ++summary->write_failed;
+                log_warn("site %s write-failed: VirtualProtect error %lu", site->id, GetLastError());
+                continue;
+            }
+
+            memcpy(address, site->patched, site->width);
+            protect_range(address, site->width, old_protection, &ignored);
+            FlushInstructionCache(GetCurrentProcess(), address, site->width);
+        }
+
+        if (g_applied_count < (int)(sizeof(g_applied) / sizeof(g_applied[0]))) {
+            AppliedSite *record = &g_applied[g_applied_count++];
+            record->address = address;
+            record->width = site->width;
+            memcpy(record->original, site->original, site->width);
+        }
+
+        ++summary->applied;
+        hex_bytes(original, sizeof(original), site->original, site->width);
+        hex_bytes(patched, sizeof(patched), site->patched, site->width);
+        log_line(1, "site %-22s ok    VA 0x%08X  %s -> %s", site->id,
+                 (unsigned)(base + site->rva), original, patched);
+    }
+}
+
+void patch_restore(void)
+{
+    int restored = 0;
+
+    for (int i = g_applied_count - 1; i >= 0; --i) {
+        AppliedSite *record = &g_applied[i];
+        DWORD old_protection = 0;
+        DWORD ignored = 0;
+
+        if (!protect_range(record->address, record->width, PAGE_EXECUTE_READWRITE, &old_protection)) {
+            log_warn("restore: VirtualProtect failed at %p", (void *)record->address);
+            continue;
+        }
+        memcpy(record->address, record->original, record->width);
+        protect_range(record->address, record->width, old_protection, &ignored);
+        FlushInstructionCache(GetCurrentProcess(), record->address, record->width);
+        ++restored;
+    }
+
+    g_applied_count = 0;
+    if (restored > 0) {
+        log_line(0, "restore: %d site(s) restored", restored);
+    }
+}
+
+int patch_set(const Sh4Site *site, int patched)
+{
+    uint8_t *address = (uint8_t *)(image_base() + site->rva);
+    const uint8_t *want = patched ? site->patched : site->original;
+    DWORD old_protection = 0;
+    DWORD ignored = 0;
+
+    if (memcmp(address, site->original, site->width) != 0 &&
+        memcmp(address, site->patched, site->width) != 0) {
+        log_warn("site %s: live bytes are neither original nor patched; not switched", site->id);
+        return 0;
+    }
+    if (memcmp(address, want, site->width) == 0) {
+        return 1;
+    }
+    if (!protect_range(address, site->width, PAGE_EXECUTE_READWRITE, &old_protection)) {
+        log_warn("site %s: VirtualProtect error %lu; not switched", site->id, GetLastError());
+        return 0;
+    }
+    memcpy(address, want, site->width);
+    protect_range(address, site->width, old_protection, &ignored);
+    FlushInstructionCache(GetCurrentProcess(), address, site->width);
+    return 1;
+}
