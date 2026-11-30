@@ -516,6 +516,7 @@ static int switchable(const Sh4Site *site)
     case SH4_KNOB_TICK_TITLE:
     case SH4_KNOB_TICK_PEEPHOLE:
     case SH4_KNOB_TICK_MOUSE:
+    case SH4_KNOB_TICK_MOVE:
         return 1;
     default:
         return 0; /* the window-view fix is safe at both rates and stays on; the street

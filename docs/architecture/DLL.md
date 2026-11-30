@@ -151,6 +151,7 @@ turn           = 0   ; 1 = player turn step per tick (movers 0x52D710, 0x534590,
 title          = 0   ; 1 = title menu pulse (0x5289AA) and fade-in steps (0x52A80F, 0x52A841) scaled to the tick rate
 mouse          = 0   ; 1 = mouse counts per tick x 1/24 (0x5BD6D4, nine operands; -1/24 in the 1.0.0.1 cave 0x5B62A9) x rate/30, first-person look steps 1/15 and 0.1 x 30/rate
 peephole       = 0   ; 1 = peephole look gain 0.015/0.0075 and decay 0.9 per tick (0x508930, 0x508BC0) scaled to the tick rate
+move           = 0   ; 1 = thresholds on the per-tick forward input p[0] (0x52EEE0: stick x 30/fps) and the weapon-ready step 9.1 scaled to the tick rate: the weapon-ready walk (0x534620, 0x53C9E0) and 0x53CF60, 0x531BF0, 0x537B80
 street         = 0   ; 1 = street cars (0x54CD90) and pedestrians (0x550300) outside the window update 30 times per second (DLL callback wrappers)
 menus          = 0   ; 1 = switch to the stock 30 Hz simulation while the top-level state 0x01236D4C is 3 (title), 4 (load/save) or 5 (options), or 6 (in game) with the in-game menu state 0x0107BF54 != 0
 clip_time      = 0   ; 1 = 22 player-action CALL 0x55AE60 (clip frame x 1/fps) -> DLL FLD 1/30 (pickup prompt) and the four fps-relative crouch hold frames -> 28; needs anim_fps = 60
@@ -167,10 +168,10 @@ pan_key        = 0   ; F1..F24 or a virtual-key code (0xA4 = left Alt): hold it 
 
 [keys]
 rate_toggle    = F7  ; 60 <-> 30 Hz in game; each key is F1..F24 or a virtual-key code, 0 = off
-watch          = F6  ; [debug] watch/exec capture
-redraw_cycle   = F8  ; [interp] redraw_targets mode
-blend_cycle    = F9  ; [interp] blend / replay / stock
-mark           = F11 ; [telemetry] marker row
+watch          = 0   ; [debug] watch/exec capture (dev inis use F6)
+redraw_cycle   = 0   ; [interp] redraw_targets mode (F8)
+blend_cycle    = 0   ; [interp] blend / replay / stock (F9)
+mark           = 0   ; [telemetry] marker row (F11)
 
 [dev]
 skip_intro     = 0   ; 1 = dev: boot to the title menu (0x42CCF1) and no attract movie (0x52A8AB); any tick rate

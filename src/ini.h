@@ -7,10 +7,10 @@
 /* [keys]: in-game hotkeys, each a Windows virtual-key code (0 = off). */
 enum {
     SH4_KEY_RATE,   /* rate_toggle: 60 <-> 30 Hz (default F7) */
-    SH4_KEY_WATCH,  /* watch: [debug] watch/exec capture (default F6) */
-    SH4_KEY_REDRAW, /* redraw_cycle: [interp] redraw_targets mode (default F8) */
-    SH4_KEY_BLEND,  /* blend_cycle: [interp] replay/blend mode (default F9) */
-    SH4_KEY_MARK,   /* mark: [telemetry] marker row (default F11) */
+    SH4_KEY_WATCH,  /* watch: [debug] watch/exec capture (off by default; F6 in dev inis) */
+    SH4_KEY_REDRAW, /* redraw_cycle: [interp] redraw_targets mode (off by default; F8) */
+    SH4_KEY_BLEND,  /* blend_cycle: [interp] replay/blend mode (off by default; F9) */
+    SH4_KEY_MARK,   /* mark: [telemetry] marker row (off by default; F11) */
     SH4_KEY_COUNT
 };
 
@@ -44,6 +44,7 @@ typedef struct Sh4Config {
     int input_pan_key;      /* [input] pan_key: virtual-key code that enables the third-person mouse pan (0 = off) */
     int input_mouse_sens_y; /* [input] mouse_sens_y: percent (default 100) */
     int tick_mouse;     /* 1 = mouse counts per tick (x 1/24, nine sites) scaled to the tick rate */
+    int tick_move;      /* 1 = thresholds on the per-tick forward input and the weapon-ready step scaled to the tick rate */
     int tick_peephole;  /* 1 = peephole look gain/decay (0x508930, 0x508BC0) scaled to the tick rate */
     int tick_street;    /* 1 = street cars/pedestrians outside the window update 30 times per second */
     int tick_title;     /* 1 = title menu pulse (0x5289AA) and fade-in steps scaled to the tick rate */

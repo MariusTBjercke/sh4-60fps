@@ -44,7 +44,7 @@ set on. A missing key is off, so each fix can be turned off on its own.
 | `[core]` | `enabled = 0` loads and logs only; `log` sets the detail |
 | `[time]` | `present_fps`, `fps_global`, `anim_fps`, `experimental`: 60 for the 60 Hz simulation, `present_fps = 30` for the stock game |
 | `[fixes]` | `window_look`: the crash on the second look out of the apartment window |
-| `[tick]` | one key per tick-counted thing kept at its stock speed: fades, effects, footsteps, head bob, dialogue pauses, HUD blinks, turning, action animations, title menu, the street outside, the peephole, look speed, `menus` at 30 Hz |
+| `[tick]` | one key per tick-counted thing kept at its stock speed: fades, effects, footsteps, head bob, dialogue pauses, HUD blinks, turning, walking with the weapon ready, action animations, title menu, the street outside, the peephole, look speed, `menus` at 30 Hz |
 | `[input]` | `mouse_look`, `mouse_sens_x/y`, `pan_key`, `pan_invert_x/y`, `pan_range_x/y`, `pan_level` |
 | `[keys]` | `rate_toggle` (F7); F1..F24 or a virtual-key code, 0 = off |
 | `[dev]` | `skip_intro`: skip the logo screens and the intro movie |

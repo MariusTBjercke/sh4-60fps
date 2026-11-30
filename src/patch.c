@@ -38,6 +38,12 @@ static volatile float g_peep_decay;    /* 0.9 at 30 Hz */
 static volatile float g_mouse_scale;   /* 1/24 at 30 Hz */
 static volatile float g_mouse_scale_neg; /* -1/24 at 30 Hz (the 1.0.0.1 mouse Y cave) */
 static volatile float g_fp_pitch_step; /* 0.1 at 30 Hz (first-person pitch per tick) */
+/* [tick] move: the forward input p[0] (0x010A1A00) is a per-tick step (stick * 30 / fps), so
+ * thresholds on it and the fixed weapon-ready step follow the rate
+ * (docs/validation/09-stance-2026-11-30.md). */
+static volatile float g_move_gate_09; /* 0.9 at 30 Hz */
+static volatile float g_move_gate_02; /* 0.2 at 30 Hz */
+static volatile float g_stance_step;  /* 9.099999 at 30 Hz */
 
 /* Clip frames (0x417FD0, playhead / 256) are 1/30 s at every tick rate once
  * the animation timebase follows the rate, so the player-action code that
@@ -472,6 +478,9 @@ void patch_bind_operands(Sh4Site *sites, int count, int rate)
     g_mouse_scale = (float)(1.0 / 24.0 / k);
     g_mouse_scale_neg = (float)(-1.0 / 24.0 / k);
     g_fp_pitch_step = (float)(0.1 * k);
+    g_move_gate_09 = (float)(0.9 * k);
+    g_move_gate_02 = (float)(0.2 * k);
+    g_stance_step = (float)(9.099999 * k);
     g_particle_rate = rate;
     g_particle_acc = 0;
 
@@ -497,6 +506,15 @@ void patch_bind_operands(Sh4Site *sites, int count, int rate)
             break;
         case SH4_OPERAND_TURN_STEP_30:
             constant = &g_turn_step_30;
+            break;
+        case SH4_OPERAND_MOVE_GATE_09:
+            constant = &g_move_gate_09;
+            break;
+        case SH4_OPERAND_MOVE_GATE_02:
+            constant = &g_move_gate_02;
+            break;
+        case SH4_OPERAND_STANCE_STEP:
+            constant = &g_stance_step;
             break;
         case SH4_OPERAND_TITLE_PULSE_STEP:
             constant = &g_title_pulse_step;
@@ -572,6 +590,12 @@ void patch_bind_operands(Sh4Site *sites, int count, int rate)
             break;
         }
         case SH4_OPERAND_TITLE_PARTICLE_LIFE_CALL: {
+            uintptr_t next = image_base() + site->rva + 4u;
+            imm = (uint32_t)((uintptr_t)&title_particle_fps - next);
+            break;
+        }
+        case SH4_OPERAND_CLIP_FPS_CALL: {
+            /* CALL 0x55AE50 (fps) used as clip frames per second: always 30 */
             uintptr_t next = image_base() + site->rva + 4u;
             imm = (uint32_t)((uintptr_t)&title_particle_fps - next);
             break;
@@ -695,6 +719,8 @@ static const char *knob_name(int knob)
         return "input_mouse_pan";
     case SH4_KNOB_INPUT_PAN_LEVEL:
         return "input_pan_level";
+    case SH4_KNOB_TICK_MOVE:
+        return "tick_move";
     default:
         return "none";
     }

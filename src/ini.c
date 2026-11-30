@@ -85,7 +85,8 @@ static int parse_vkey(const char *value, int *out)
     return 1;
 }
 
-static int g_hotkeys[SH4_KEY_COUNT] = {VK_F7, VK_F6, VK_F8, VK_F9, VK_F11};
+/* Only the rate switch has a key by default; the developer keys are set in [keys]. */
+static int g_hotkeys[SH4_KEY_COUNT] = {VK_F7, 0, 0, 0, 0};
 
 void ini_set_hotkeys(const Sh4Config *config)
 {
@@ -130,6 +131,7 @@ void ini_defaults(Sh4Config *config)
     config->tick_title = 0;
     config->tick_street = 0;
     config->tick_peephole = 0;
+    config->tick_move = 0;
     config->tick_mouse = 0;
     config->input_mouse_look = 0;
     config->input_mouse_sens_x = 100;
@@ -158,10 +160,10 @@ void ini_defaults(Sh4Config *config)
     config->debug_entities = 0;
     config->debug_cam = 0;
     config->keys[SH4_KEY_RATE] = VK_F7;
-    config->keys[SH4_KEY_WATCH] = VK_F6;
-    config->keys[SH4_KEY_REDRAW] = VK_F8;
-    config->keys[SH4_KEY_BLEND] = VK_F9;
-    config->keys[SH4_KEY_MARK] = VK_F11;
+    config->keys[SH4_KEY_WATCH] = 0;  /* developer keys: off unless set (F6, F8, F9, F11 before 0.1.0) */
+    config->keys[SH4_KEY_REDRAW] = 0;
+    config->keys[SH4_KEY_BLEND] = 0;
+    config->keys[SH4_KEY_MARK] = 0;
 }
 
 static void apply_key(Sh4Config *config, const char *section, const char *key,
@@ -270,6 +272,10 @@ static void apply_key(Sh4Config *config, const char *section, const char *key,
         }
         if (_stricmp(key, "street") == 0) {
             set_int(&config->tick_street, value, 0, 1, section, key, line);
+            return;
+        }
+        if (_stricmp(key, "move") == 0) {
+            set_int(&config->tick_move, value, 0, 1, section, key, line);
             return;
         }
         if (_stricmp(key, "peephole") == 0) {

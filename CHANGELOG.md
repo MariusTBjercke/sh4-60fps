@@ -8,7 +8,7 @@ simulation and picture.
 ### Added
 
 - A `d3d8.dll` proxy that loads the previous `d3d8.dll` (GOG's DirectX wrapper or sh4modloader's
-  framework) as `d3d8_upstream.dll`. It checks the original bytes of each of its 95 patch sites
+  framework) as `d3d8_upstream.dll`. It checks the original bytes of each of its 103 patch sites
   before writing and never changes a game file. Patches whose bytes do not match are skipped and
   logged.
 - 60 Hz simulation (`[time]`): scheduler period, `dt = 1/60` and the animation clip timebase. The
@@ -19,6 +19,9 @@ simulation and picture.
   interaction eye, the HP bar blink, the turn rate, player action animations (including the item
   pickup prompt), the title menu, the street outside the window, the peephole and the look
   speed.
+- `[tick] move`: Henry can walk with the weapon ready at 60 Hz, with his walk animation. That
+  state and a few other checks compared the forward input, which the game scales to a step per
+  tick, with fixed limits. The release from an enemy grab keeps its timing too.
 - `[tick] menus`: the title, load/save, options and in-game menus run at 30 Hz and switch back on
   close.
 - F7 switches between 60 Hz and stock 30 Hz in game.
@@ -26,7 +29,8 @@ simulation and picture.
 - `[input] pan_key`: hold a key (left Alt in the shipped ini) to pan the third-person camera with
   the mouse. `pan_invert_x/y` and `pan_range_x/y` adjust it, and `pan_level` turns the look
   about the vertical.
-- `[keys]`: every hotkey can be set in the ini (F1..F24 or a virtual-key code, 0 = off).
+- `[keys]`: every hotkey can be set in the ini (F1..F24 or a virtual-key code, 0 = off). Only
+  F7 is bound by default; the developer keys are off until set.
 - `[dev] skip_intro`: skip the logo screens and the intro movie.
 - `sh4_60fps_install.bat` / `sh4_60fps_uninstall.bat` for the release zip. The shipped
   `sh4_60fps.ini` turns the 60 Hz set on. Each fix has its own key.

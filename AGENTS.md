@@ -52,7 +52,7 @@ kept locally in `docs/local/` (git-ignored).
 
 What 0.1.0 contains (each item has its evidence in `docs/validation/`):
 
-- **Proxy and patch engine** (items 02–04): chains to `d3d8_upstream.dll`, verifies 95 sites from
+- **Proxy and patch engine** (items 02–04): chains to `d3d8_upstream.dll`, verifies 103 sites from
   `data/sites.json` by bytes, logs every decision; per-frame telemetry (`[telemetry]`).
 - **True 60 Hz simulation, strategy A** (item 09, `docs/re/TICK-RATE.md`): scheduler 60 Hz,
   `dt = 1/60`, the animation timebase, the shared `1/30` untouched. Owner-verified: steady 60 Hz,
@@ -61,12 +61,14 @@ What 0.1.0 contains (each item has its evidence in `docs/validation/`):
   bob, dialogue block wait (`0x44C4D2`), interaction eye, HP bar blink, turn step (mover A
   `0x534590` is live), clip time (pickup prompt), title menu and ash, menus at 30 Hz (state
   `0x01236D4C` 3/4/5, in-game menu `0x0107BF54` != 0), the street outside the window, the
-  peephole, the mouse/look steps.
+  peephole, the mouse/look steps, and `move` (the per-tick forward input p[0] against fixed
+  limits: the weapon-ready walk, `docs/validation/09-stance-2026-11-30.md`).
 - **Window-view crash fix** (`[fixes] window_look`, Q15).
 - **Input** (`[input]`): 1:1 first-person mouse look (owner-verified); third-person mouse pan
   while a key is held, with `pan_level` (owner: works; the remaining drag is the stock camera's
   inertia `0x4FE890`, `docs/validation/09-mouse-2026-11-30.md`).
-- **Hotkeys** (`[keys]`): F7 60 ↔ 30 Hz, F6 watch, F8/F9 replay modes, F11 telemetry mark.
+- **Hotkeys** (`[keys]`): F7 60 ↔ 30 Hz by default; the developer keys (watch, replay modes,
+  telemetry mark; F6/F8/F9/F11 before 0.1.0) are off until set.
 - **Diagnostics**: `[debug]` watch/exec/trace/dialogue/entities/cam; `[dev] skip_intro`.
 - **Interpolation prototype** (item 07, `[interp]`, off): D3D8 record/replay with a VS-constant
   blend. Superseded by strategy A for the release; kept for research
@@ -167,7 +169,7 @@ Offsets below are virtual addresses in that build.
 ## Commands
 
 ```powershell
-python tools\verify-sites.py                  # 95/95 sites ok on the installed build
+python tools\verify-sites.py                  # 103/103 sites ok on the installed build
 python tools\verify-sites.py --search         # locate the same sites by signature
 python tools\verify-sites.py --json           # machine-readable, for scripts
 

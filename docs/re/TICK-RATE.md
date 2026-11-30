@@ -274,6 +274,38 @@ gates), with the scheduler at 60, `fps_global = 60`, `1/30` untouched, and `matc
 patching the constant. The strategy-A ini is in the validation file. The turn step (row 16) and the
 mover liveness check come after the first checklist, not in 0.9.0.
 
+### 5.2 Health, damage and the old 60 fps reports (2026-11-30)
+
+The earlier 60 fps mods were reported to stop Henry from moving in attack stance and to make the
+final boss unbeatable (`docs/re/PRIOR-ART.md`). Code read of the health path on this build:
+
+* **Player HP** is the float `0x010A0F28` (player struct `0x010A0F20`, stride `0x420`; max at
+  `+0x2C`). The HUD reads it in `0x4EF880` → `0x50E010`.
+* **Damage** `0x52D0B0(player, amount)`: `hp -= (rand × 0.2 + 0.9) / defence × amount`. Callers:
+  enemy hits `0x53E550` (one per hit), `0x53E9F0`, `0x53ED20`, script damage `0x450A70`, and the
+  haunting path in `0x539030`.
+* **Haunting / ghost drain** (`0x539030`): the influence `0x539920` sums `strength × dt` per source.
+  Time near a source accumulates in `0x010A1E90` (`+= dt`). Every 5 s it deals
+  `fps × influence × 5` (cap 50). `fps × dt = 1`, so the drain is the same at 30 and 60 Hz.
+  **Correct, no fix.**
+* **Damage zones** `0x53F4E0`: the sum of the zone damages around the player, applied every tick at
+  `0x539281`, so it would double at 60 Hz. But the zone count `0x010A3350` is only ever cleared
+  (`0x53E3E0`, `0x53E3F0`), and no instruction writes the zone table `0x010A33C0`. The system looks
+  unused on PC. Not patched.
+* **Healing** is dt-based: the heal pool at `+0x38` (`0x52DE20`, `0x534AE0`: `hp += dt`,
+  `pool -= dt`) and the room regeneration `0x52D400` (`dt × factor`). Items (`0x52D210`,
+  `0x52D290`) are one-shot. **Correct.**
+* **Row 17 confirmed and fixed:** `0x534620` (player state `+0x214 == 2`, weapon ready) gates on
+  `p[0] > 0.9`, and `0x52EEE0` ends with `p[0] = stick × 1/fps × 30`, so p[0] is a per-tick step
+  and a full key gives 0.5 at 60 Hz. This is the old "cannot move in attack stance" bug. It is fixed
+  by `[tick] move` (seven sites, including the walk-animation gate `0x53CA17`). Evidence:
+  `docs/validation/09-stance-2026-11-30.md`.
+* **Still tick-counted (cosmetic):** the player's breathing value `+0x14` in `0x537C30` decays
+  `× 0.998` per tick below 60. The idle counter `+0x18` switches to an idle variant after `0x21D`
+  ticks (18 s at 30 Hz, 9 s at 60 Hz) and rolls `rand % 27` per tick. Not patched yet.
+* **Not found yet:** the final boss logic (the other old 60 fps report). It needs a save close to
+  the end or a separate RE pass.
+
 ## 6. Test protocol for a 60 Hz simulation build
 
 The existing in-game protocol still applies; add the tick-specific checks:
