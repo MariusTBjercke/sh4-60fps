@@ -469,6 +469,14 @@ static void rescale_slot_clips(int fast)
     uint32_t seen[SLOT_COUNT];
     int seen_count = 0;
     int scaled = 0;
+    /* [tick] anim_step keeps every step in 30 Hz units and scales the advance
+     * per tick, so a playing clip is already right at the new rate. */
+    for (int i = 0; i < g_count; ++i) {
+        if (g_sites[i].knob == SH4_KNOB_TICK_ANIM_STEP && g_sites[i].enabled) {
+            log_line(0, "tick: playing clips kept (anim_step: steps do not depend on the rate)");
+            return;
+        }
+    }
     for (int i = 0; i < SLOT_COUNT; ++i) {
         uint32_t work = slot_work(VA_SLOTS + (uint32_t)i * SLOT_STRIDE);
         int dup = 0;

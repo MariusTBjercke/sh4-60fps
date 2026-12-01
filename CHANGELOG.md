@@ -1,5 +1,13 @@
 # Changelog
 
+## [Unreleased]
+
+### Fixed
+
+- `[tick] anim_step` (on in the shipped ini): every animation clip advances at its stock speed at
+  60 Hz. Loops that started during a load screen or a menu ran twice as fast: the subway escalator
+  and the ceiling fans (`docs/validation/10-anim-step-2026-12-01.md`).
+
 ## [0.2.1] - 2026-12-01
 
 ### Fixed

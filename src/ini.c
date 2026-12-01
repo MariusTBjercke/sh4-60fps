@@ -133,6 +133,7 @@ void ini_defaults(Sh4Config *config)
     config->tick_peephole = 0;
     config->tick_move = 0;
     config->tick_knock = 0;
+    config->tick_anim_step = 0;
     config->tick_mouse = 0;
     config->input_mouse_look = 0;
     config->input_mouse_sens_x = 100;
@@ -274,6 +275,10 @@ static void apply_key(Sh4Config *config, const char *section, const char *key,
         }
         if (_stricmp(key, "street") == 0) {
             set_int(&config->tick_street, value, 0, 1, section, key, line);
+            return;
+        }
+        if (_stricmp(key, "anim_step") == 0) {
+            set_int(&config->tick_anim_step, value, 0, 1, section, key, line);
             return;
         }
         if (_stricmp(key, "knock") == 0) {

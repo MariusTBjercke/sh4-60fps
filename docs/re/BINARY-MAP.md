@@ -509,6 +509,16 @@ the player values from `docs/re/TICK-RATE.md` §5.2 and the stance trace
 (`docs/validation/09-stance-2026-11-30.md`); position is `0x010A0F60/64/68`
 (`docs/re/FIRST-PERSON.md`).
 
+### Clip steps (2026-12-01, `[tick] anim_step`)
+
+| VA | Kind | Meaning | Evidence |
+|---|---|---|---|
+| `0x418D55`, `0x4180AB`, `0x4180D4`, `0x4190EC` | code | The four reads of the timebase step `0xED57DC`. A clip copies it into `work+0x38` when it starts and keeps it, so a loop started during a 30 Hz load or menu kept 256 and ran 2× at 60 (escalator, ceiling fans) | `docs/validation/10-anim-step-2026-12-01.md` |
+| `0x4192A6` | code | `CALL 0x418E80`, the last call in `sgAnimeStep` before `+0x34 += +0x38` | disassembly |
+| `0x4184D0` | function | Second stepper; called at `0x4195DC`, `0x4195E2` (`0x419580`), `0x55AE88` (`0x55AE70`) | `get_xrefs_to` |
+| `0x418480` | function | `playhead += delta` (with wrap); the delta is step-derived at `0x419610` (blend in `0x419580`) and `0x55AF4F` (synced clip, after `0x4184C0`) | decompiled |
+| `0x4184C0` | function | Returns `work+0x38` | decompiled |
+
 ## Not proven
 
 * What value `0x6E7DAC` receives at init (written from EBP at `0x403108`; no other writer) and

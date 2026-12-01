@@ -151,6 +151,7 @@ turn           = 0   ; 1 = player turn step per tick (movers 0x52D710, 0x534590,
 title          = 0   ; 1 = title menu pulse (0x5289AA) and fade-in steps (0x52A80F, 0x52A841) scaled to the tick rate
 mouse          = 0   ; 1 = mouse counts per tick x 1/24 (0x5BD6D4, nine operands; -1/24 in the 1.0.0.1 cave 0x5B62A9) x rate/30, first-person look steps 1/15 and 0.1 x 30/rate
 peephole       = 0   ; 1 = peephole look gain 0.015/0.0075 and decay 0.9 per tick (0x508930, 0x508BC0) scaled to the tick rate
+anim_step      = 0   ; 1 = clip steps in stock 30 Hz units: the four timebase reads (0x418D55, 0x4180AB, 0x4180D4, 0x4190EC) read a DLL 256, and the steppers (CALL 0x418E80 at 0x4192A6; the three CALL 0x4184D0; the two step-derived CALL 0x418480) net step x 30/rate, remainder spread by the frame counter (docs/validation/10-anim-step-2026-12-01.md)
 knock          = 0   ; 1 = the window-knock jolt (0x010A57D0, read by the overlay 0x54C690 once per tick) held rate/30 ticks: CALL 0x55A0C0 at 0x54C6AC to a DLL wrapper, FILD at 0x54C703 reads the held value
 move           = 0   ; 1 = thresholds on the per-tick forward input p[0] (0x52EEE0: stick x 30/fps) and the weapon-ready step 9.1 scaled to the tick rate: the weapon-ready walk (0x534620, 0x53C9E0) and 0x53CF60, 0x531BF0, 0x537B80
 street         = 0   ; 1 = street cars (0x54CD90) and pedestrians (0x550300) outside the window update 30 times per second (DLL callback wrappers)

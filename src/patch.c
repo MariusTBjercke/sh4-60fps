@@ -50,6 +50,12 @@ static volatile float g_stance_step;  /* 9.099999 at 30 Hz */
  * 17 ms at 60 Hz. The overlay reads g_knock_shown instead, which holds each
  * jolt for rate/30 ticks (docs/validation/10-knock-2026-12-01.md). */
 static volatile LONG g_knock_hold = 1;  /* ticks per jolt: rate / 30 */
+/* [tick] anim_step: clip steps (work+0x38) are set from 0xED57DC = 7680/fps
+ * when a clip starts and kept; a loop started during a 30 Hz load or menu
+ * kept 256 and ran 2x at 60 (the subway escalator). The four timebase reads
+ * read this constant instead, so every step is in stock 30 Hz units, and
+ * the steppers advance by step x 30/rate (docs/validation/10-anim-step-2026-12-01.md). */
+static volatile LONG g_anim_base = 256;
 static volatile LONG g_knock_left;
 static volatile LONG g_knock_shown;
 
@@ -120,6 +126,68 @@ static __declspec(naked) void knock_width(void)
         mov eax, 0x0055A0C0
         jmp eax
     }
+}
+
+/* Pulls the playhead back so that the stepper's own `+0x34 += +0x38`
+ * nets step x 30/rate. The remainder of the division is spread over ticks
+ * with the frame counter, so the long-run speed is exact. Only above 30 Hz. */
+static int32_t anim_scale(int32_t step)
+{
+    int32_t rate;
+    long long num;
+    int32_t net, rem;
+    rate = *(volatile int32_t *)(uintptr_t)0x005D5248u;
+    if (rate <= 30 || rate > 480) {
+        return step;
+    }
+    num = (long long)step * 30;
+    net = (int32_t)(num / rate);
+    rem = (int32_t)(num % rate);
+    if (rem != 0) {
+        uint32_t frame = *(volatile uint32_t *)(uintptr_t)0x013DC324u;
+        uint32_t r = (uint32_t)(rem < 0 ? -rem : rem);
+        if ((uint32_t)(((unsigned long long)frame * r) % (uint32_t)rate) < r) {
+            net += rem < 0 ? -1 : 1;
+        }
+    }
+    return net;
+}
+
+static void anim_step_adjust(int32_t *work)
+{
+    int32_t step;
+    if (work == NULL || work[0] == 0) {
+        return;
+    }
+    step = work[0xE];
+    work[0xD] -= step - anim_scale(step);
+}
+
+typedef void(__cdecl *GameWorkFn)(int32_t *work);
+
+/* Replaces CALL 0x418E80 at 0x4192A6, the last call in sgAnimeStep 0x4192A0
+ * before its add. */
+static void __cdecl anim_pre_step(int32_t *work)
+{
+    ((GameWorkFn)(uintptr_t)0x00418E80u)(work);
+    anim_step_adjust(work);
+}
+
+/* Replaces the three calls of the second stepper 0x4184D0 (0x4195DC, 0x4195E2,
+ * 0x55AE88). */
+static void __cdecl anim_step_b(int32_t *work)
+{
+    anim_step_adjust(work);
+    ((GameWorkFn)(uintptr_t)0x004184D0u)(work);
+}
+
+/* Replaces CALL 0x418480 (playhead += delta) at 0x419610 and 0x55AF4F, where
+ * the delta is derived from the step (0x4184C0) for a synced or blended
+ * clip: scaled by 30/rate like the step. */
+typedef void(__cdecl *GameWorkAddFn)(int32_t *work, int32_t delta);
+static void __cdecl anim_add_delta(int32_t *work, int32_t delta)
+{
+    ((GameWorkAddFn)(uintptr_t)0x00418480u)(work, anim_scale(delta));
 }
 
 /* Street outside the apartment window (docs/validation/09-window-street-2026-11-30.md):
@@ -650,6 +718,25 @@ void patch_bind_operands(Sh4Site *sites, int count, int rate)
             imm = (uint32_t)((uintptr_t)&knock_width - next);
             break;
         }
+        case SH4_OPERAND_ANIM_BASE:
+            /* [0xED57DC] -> [g_anim_base] (always 256, the 30 Hz step) */
+            imm = (uint32_t)(uintptr_t)&g_anim_base;
+            break;
+        case SH4_OPERAND_ANIM_PRE_CALL: {
+            uintptr_t next = image_base() + site->rva + 4u;
+            imm = (uint32_t)((uintptr_t)&anim_pre_step - next);
+            break;
+        }
+        case SH4_OPERAND_ANIM_ADD_CALL: {
+            uintptr_t next = image_base() + site->rva + 4u;
+            imm = (uint32_t)((uintptr_t)&anim_add_delta - next);
+            break;
+        }
+        case SH4_OPERAND_ANIM_STEP_CALL: {
+            uintptr_t next = image_base() + site->rva + 4u;
+            imm = (uint32_t)((uintptr_t)&anim_step_b - next);
+            break;
+        }
         case SH4_OPERAND_KNOCK_SHOWN:
             /* FILD dword [0x010A57D0] -> FILD dword [g_knock_shown] */
             imm = (uint32_t)(uintptr_t)&g_knock_shown;
@@ -783,6 +870,8 @@ static const char *knob_name(int knob)
         return "tick_move";
     case SH4_KNOB_TICK_KNOCK:
         return "tick_knock";
+    case SH4_KNOB_TICK_ANIM_STEP:
+        return "tick_anim_step";
     default:
         return "none";
     }
