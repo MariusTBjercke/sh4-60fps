@@ -6,6 +6,7 @@
 #include "ini.h"
 #include "log.h"
 #include "paths.h"
+#include "quicksave.h"
 #include "replay.h"
 #include "sh4.h"
 
@@ -356,6 +357,7 @@ static HRESULT WINAPI hook_present(void *self, const RECT *source, const RECT *d
                shown);
     census_on_present(read_game_state());
     interp_on_present();
+    quicksave_on_frame();
     {
         ReplayPresent extra;
         if (replay_after_present(self, result, (unsigned long long)before.QuadPart,
@@ -395,8 +397,10 @@ void telemetry_configure(const Sh4Config *config, const wchar_t *dll_dir,
     replay_configure(&g_config);
     if (!g_config.telemetry_csv && !census_enabled()) {
         g_enabled = 0;
-        g_hook_enabled =
-            ((g_config.interp_camera && g_config.core_enabled) || replay_enabled()) ? 1 : 0;
+        g_hook_enabled = ((g_config.interp_camera && g_config.core_enabled) || replay_enabled() ||
+                          quicksave_enabled())
+                             ? 1
+                             : 0;
         return;
     }
 

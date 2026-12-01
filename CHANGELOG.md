@@ -11,6 +11,11 @@
   60 Hz never finished, so part 2 of the toilet scene in the subway stayed black. They now take
   the same time as at 30 Hz (`docs/validation/10-screen-fade-2026-12-01.md`).
 
+### Added
+
+- `[keys] quicksave` with `[dev] quicksave_slot` (developer, off): save anywhere in free play into
+  a chosen slot, loaded from the title screen as usual (`docs/validation/10-quicksave-2026-12-01.md`).
+
 ### Changed
 
 - The bug report lists the main-loop fade and the cutscene screen fade once per second.

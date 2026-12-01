@@ -176,9 +176,11 @@ redraw_cycle   = 0   ; [interp] redraw_targets mode (F8)
 blend_cycle    = 0   ; [interp] blend / replay / stock (F9)
 mark           = 0   ; [telemetry] marker row (F11)
 report         = 0   ; write a bug report file (F12 in the shipped ini; see "Bug report")
+quicksave      = 0   ; dev: save anywhere into [dev] quicksave_slot, free play only (see "Quick save")
 
 [dev]
 skip_intro     = 0   ; 1 = dev: boot to the title menu (0x42CCF1) and no attract movie (0x52A8AB); any tick rate
+quicksave_slot = 0   ; 1..30: the save slot [keys] quicksave writes (overwrites it); 0 = off
 
 [debug]
 watch1         = 0   ; hex address: F6 arms a hardware write watch on the main thread and logs the writers (observe only)
@@ -273,6 +275,16 @@ Fades (after 0.2.1): each per-second line ends with `fade s/l`, the main-loop fa
 `0x0107BF60` (also listed as a change) and its level `0xED5770`, and `scr level>target@speed`, the
 event screen fade `0x0137F98C`/`0x0137F990`/`0x0137F988` (a negative speed is the 8.8 fraction
 of `[tick] screen_fade`).
+
+**Quick save (after 0.2.1, `src/quicksave.c`, developer).** With `[keys] quicksave` and
+`[dev] quicksave_slot` (1..30) set, the key writes that save slot from the Present hook, on the
+game thread between two frames. It runs the save screen's slot writer `0x56F370(0, step, slot)`
+to the end (build the save buffer `0x4FC0E0`, the header `0x4FC300`, write `save\sh4.sav`
+through `0x408960`); the save screen's save-count bump `0x56F5F0` is skipped. Only in free play:
+game state 6, no in-game menu (`0x0107BF54`, `0x0107BF58`), no look-at, no interaction lock,
+player state < 100, no event lock `0xFD5BB0`. It beeps OK when written and an error beep when
+refused or failed, and logs why. The slot is loaded from the title screen as usual
+(`docs/validation/10-quicksave-2026-12-01.md`).
 
 ```
 tick: stock 30 Hz simulation (rate key) at frame 845: period=333333 fps=30 anim step=256, 8/8 sites switched

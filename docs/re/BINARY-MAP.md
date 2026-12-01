@@ -531,6 +531,14 @@ the player values from `docs/re/TICK-RATE.md` §5.2 and the stance trace
 | `0x4CD25D`, `0x4CD2A9`, `0x4D08C8`, `0x4D0A49`, `0x4EE04E` | code | `_ftol` of a float speed `128 / (s × fps)` (or `128 / fps × 0.25`): 0 at 60 for 2.13–4.27 s fades, which never finish | `docs/validation/10-screen-fade-2026-12-01.md` |
 | `0x4F4870` / `0x4F4FB0` | functions | Cinematic bars: draw / reset (top 512×51 `0x01079B98`, bottom 512×68 `0x01079B00`); their fade `0x4D2EE2`/`0x4D300B` scales with fps | decompiled; F6 call watch on `0x565840` |
 
+### Save slot writer (2026-12-01, quick save)
+
+| VA | Kind | Meaning | Evidence |
+|---|---|---|---|
+| `0x56F370` | function | `(unused, step, slot)`: the save screen's slot writer; step 0, then 1 while it returns 1 (card check, buffer `0x4FC0E0` → `0x0107CD70` 0x5A30 bytes, header `0x4FC300`, write via `0x408960`) | `docs/validation/10-quicksave-2026-12-01.md` |
+| `0x4FC5B0` | function | Restores the game from the save buffer | decompiled |
+| `0x56F5F0` | function | Save-count bump of the save screen | decompiled |
+
 ## Not proven
 
 * What value `0x6E7DAC` receives at init (written from EBP at `0x403108`; no other writer) and

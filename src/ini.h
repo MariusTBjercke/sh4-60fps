@@ -12,6 +12,7 @@ enum {
     SH4_KEY_BLEND,  /* blend_cycle: [interp] replay/blend mode (off by default; F9) */
     SH4_KEY_MARK,   /* mark: [telemetry] marker row (off by default; F11) */
     SH4_KEY_REPORT, /* report: write a bug report file (off by default; F12 in the shipped ini) */
+    SH4_KEY_QUICKSAVE, /* quicksave: dev save anywhere into [dev] quicksave_slot (off by default) */
     SH4_KEY_COUNT
 };
 
@@ -53,6 +54,7 @@ typedef struct Sh4Config {
     int tick_street;    /* 1 = street cars/pedestrians outside the window update 30 times per second */
     int tick_title;     /* 1 = title menu pulse (0x5289AA) and fade-in steps scaled to the tick rate */
     int tick_menus;     /* 1 = run the stock 30 Hz simulation while a menu state is active */
+    int dev_quicksave_slot; /* [dev] quicksave_slot: 1..30, 0 = off */
     int dev_skip_intro; /* 1 = dev: boot straight to the title menu, no attract movie */
 
     int interp_camera;
