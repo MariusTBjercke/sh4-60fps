@@ -1,5 +1,12 @@
 # Changelog
 
+## [Unreleased]
+
+### Fixed
+
+- `[tick] knock` (on in the shipped ini): the view jolt when you knock on the apartment window lasts
+  33 ms at 60 Hz as at 30, instead of half as long (`docs/validation/10-knock-2026-12-01.md`).
+
 ## [0.2.0] - 2026-12-01
 
 ### Added

@@ -36,7 +36,8 @@ what happened and where. A save from just before it helps most.
 
 Known issues (60 Hz):
 - The game draws its random numbers per tick, so random events can roll
-  twice as often. The shake while looking out of the window runs fast.
+  twice as often. The sequence while looking out of the apartment window
+  still counts ticks and may run fast.
 - Loading videos and a few tick-counted effects are not adjusted yet.
 - Menus run at 30 Hz on purpose (several count time in ticks).
 - Built for the GOG release; another exe skips the patches that do not

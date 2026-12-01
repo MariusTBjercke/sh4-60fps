@@ -343,7 +343,8 @@ The existing in-game protocol still applies; add the tick-specific checks:
 * Q21 script/cutscene timing — being mapped.
 * Q22 the remaining 1/30 readers — 2 true deltas and 5 seconds→ticks reads need local patches;
   exact bytes open.
-* Q23 window-look visual rate — the crash is fixed by #3; the shake schedule is still 2×.
+* Q23 window-look visual rate — the crash is fixed by #3; the look schedule is still 2×. The
+  knock jolt is fixed by `[tick] knock` (`docs/validation/10-knock-2026-12-01.md`).
 
 Rows 1–7 are now sites in `data/sites.json` (12 total, all verified by RVA and by masked signature).
 The remaining rows are still candidates; each becomes a site only when the implementation item adds

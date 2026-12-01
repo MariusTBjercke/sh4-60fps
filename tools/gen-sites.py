@@ -57,6 +57,7 @@ KNOBS = {
     "input_mouse_pan": "SH4_KNOB_INPUT_MOUSE_PAN",
     "input_pan_level": "SH4_KNOB_INPUT_PAN_LEVEL",
     "tick_move": "SH4_KNOB_TICK_MOVE",
+    "tick_knock": "SH4_KNOB_TICK_KNOCK",
 }
 KNOB_ENUM = (
     "typedef enum Sh4Knob {\n"
@@ -85,7 +86,8 @@ KNOB_ENUM = (
     "    SH4_KNOB_INPUT_MOUSE_PAN = 22,\n"
     "    SH4_KNOB_INPUT_PAN_LEVEL = 23,\n"
     "    SH4_KNOB_TICK_MOVE = 24,\n"
-    "    SH4_KNOB_COUNT = 25\n"
+    "    SH4_KNOB_TICK_KNOCK = 25,\n"
+    "    SH4_KNOB_COUNT = 26\n"
     "} Sh4Knob;\n"
 )
 # A site with "dll_operand" gets its 4 patched bytes from the DLL at start-up,
@@ -105,6 +107,8 @@ OPERANDS = {
     "turn_step_30": "SH4_OPERAND_TURN_STEP_30",
     "clip_seconds_call": "SH4_OPERAND_CLIP_SECONDS_CALL",
     "clip_fps_call": "SH4_OPERAND_CLIP_FPS_CALL",
+    "knock_width_call": "SH4_OPERAND_KNOCK_WIDTH_CALL",
+    "knock_shown": "SH4_OPERAND_KNOCK_SHOWN",
     "move_gate_09": "SH4_OPERAND_MOVE_GATE_09",
     "move_gate_02": "SH4_OPERAND_MOVE_GATE_02",
     "stance_step": "SH4_OPERAND_STANCE_STEP",

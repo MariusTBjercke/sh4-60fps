@@ -550,3 +550,9 @@ random threshold `0x010A5884` in `0x5A..0xF0`; state 2 moves the camera 15 units
 look completes in half the wall-clock time and the shake is twice as fast. **Open:** halve the
 state-1 increment, double the random threshold, or gate the sequence to every other tick; decide
 after the crash fix is confirmed. Evidence: Q15 correction, `docs/re/TICK-RATE.md` §5.1 #14.
+
+**Knock jolt, answered (2026-12-01).** The shake the owner saw when knocking on the window is a
+separate one-tick jolt: `0x54C190` state 3 sets `0x010A57D0` on the click, and the overlay
+`0x54C690` lowers the picture by 30 for that tick. `[tick] knock` holds it `rate/30` ticks; owner:
+the same at 60 and 30 Hz (`docs/validation/10-knock-2026-12-01.md`). The look-sequence schedule
+above is still open.

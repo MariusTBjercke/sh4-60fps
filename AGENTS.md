@@ -78,7 +78,7 @@ What 0.1.0 contains (each item has its evidence in `docs/validation/`):
   (`docs/architecture/INTERPOLATION.md`).
 
 Open (`docs/re/TICK-RATE.md` §5.1, `docs/re/OPEN-QUESTIONS.md`): RNG per tick, the window-look
-shake (Q23), loading videos, the `0x534620` speed-burst gate, route time delta (Q17), the clip
+schedule (Q23; the knock jolt is fixed by `[tick] knock`), loading videos, the `0x534620` speed-burst gate, route time delta (Q17), the clip
 crossfade, OTSMod's own camera. Gamepad behaviour after the mouse changes is untested.
 
 ## Environment

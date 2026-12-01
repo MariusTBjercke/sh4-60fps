@@ -1948,6 +1948,44 @@
       "confidence": "verified",
       "evidence": "docs/validation/09-stance-2026-11-30.md",
       "note": "FCOMP [0x5B7520] (0.9) at 0x53CA17 in FUN_0053C9E0, called from the weapon-ready handler 0x53CED0 (state +0x214 == 2, via 0x53CF60): with p[0] < 0.9 it returns 0 and the walk animation 0x20 is not chosen, so with only the mover gate fixed Henry glided without a walk cycle (owner, 2026-11-30). p[0] is the per-tick forward step of 0x52EEE0 (stick * 30 / fps). Pointed at a DLL float 0.9 * 30 / rate."
+    },
+    {
+      "id": "tick-knock-width-call",
+      "title": "Window-knock jolt: CALL 0x55A0C0 at 0x54C6AC to a DLL wrapper that holds the jolt rate/30 ticks",
+      "section": ".text",
+      "rva": "0x14C6AD",
+      "va": "0x54C6AD",
+      "file_offset": "0x14B8AD",
+      "width": 4,
+      "original": "0F DA 00 00",
+      "patched": "00 00 00 00",
+      "dll_operand": "knock_width_call",
+      "kind": "call",
+      "knob": "tick_knock",
+      "signature": "0F 84 55 05 00 00 53 55 E8 ?? ?? ?? ?? 99 2B C2 D1 F8 B9 00 02 00 00",
+      "signature_offset": 9,
+      "confidence": "verified",
+      "evidence": "docs/validation/10-knock-2026-12-01.md",
+      "note": "First call in FUN_0054C690, the room-302 window overlay drawn once per tick from the window-view entity's tick callback (0x54CC5C). 0x55A0C0 returns 0x200. The DLL wrapper reads the knock flag 0x010A57D0 (1 on the tick of a click, set at 0x54C5D8 in FUN_0054C190 state 3 together with SE 0xC618), keeps a jolt counter of rate/30 ticks, stores the held value for the FILD below, then jumps to 0x55A0C0."
+    },
+    {
+      "id": "tick-knock-shown",
+      "title": "Window-knock jolt: FILD [0x010A57D0] at 0x54C703 reads the held jolt instead",
+      "section": ".text",
+      "rva": "0x14C705",
+      "va": "0x54C705",
+      "file_offset": "0x14B905",
+      "width": 4,
+      "original": "D0 57 0A 01",
+      "patched": "00 00 00 00",
+      "dll_operand": "knock_shown",
+      "kind": "operand",
+      "knob": "tick_knock",
+      "signature": "D8 05 C0 5D 5C 00 DB 05 ?? ?? ?? ?? D8 0D 08 75 5B 00",
+      "signature_offset": 8,
+      "confidence": "verified",
+      "evidence": "docs/validation/10-knock-2026-12-01.md",
+      "note": "FILD dword [0x010A57D0] in FUN_0054C690: the overlay's y is offset by flag * 30 (FMUL [0x5B7508]), a one-tick jolt per knock, 33 ms at 30 Hz and 17 ms at 60 Hz (owner: the shake runs faster at 60). Pointed at the DLL dword that the wrapper above holds for rate/30 ticks."
     }
   ]
 }

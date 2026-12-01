@@ -44,6 +44,14 @@ static volatile float g_fp_pitch_step; /* 0.1 at 30 Hz (first-person pitch per t
 static volatile float g_move_gate_09; /* 0.9 at 30 Hz */
 static volatile float g_move_gate_02; /* 0.2 at 30 Hz */
 static volatile float g_stance_step;  /* 9.099999 at 30 Hz */
+/* [tick] knock: a knock on the room-302 window (0x54C190 state 3) sets
+ * 0x010A57D0 to 1 for the tick of the click, and the window overlay 0x54C690
+ * draws 30 units lower while it is 1: a one-tick jolt, 33 ms at 30 Hz but
+ * 17 ms at 60 Hz. The overlay reads g_knock_shown instead, which holds each
+ * jolt for rate/30 ticks (docs/validation/10-knock-2026-12-01.md). */
+static volatile LONG g_knock_hold = 1;  /* ticks per jolt: rate / 30 */
+static volatile LONG g_knock_left;
+static volatile LONG g_knock_shown;
 
 /* Clip frames (0x417FD0, playhead / 256) are 1/30 s at every tick rate once
  * the animation timebase follows the rate, so the player-action code that
@@ -86,6 +94,31 @@ static __declspec(naked) void title_particle_fps(void)
     __asm {
         mov eax, 30
         ret
+    }
+}
+
+/* Replaces CALL 0x55A0C0 (returns the 512-unit screen width) at the top of the
+ * window overlay 0x54C690, which runs once per tick while the window view is
+ * drawn; updates the held jolt, then continues in the original. Touches EAX and
+ * the flags only, as the original does. */
+static __declspec(naked) void knock_width(void)
+{
+    __asm {
+        mov eax, dword ptr ds:[0x010A57D0]
+        test eax, eax
+        jz held
+        mov eax, g_knock_hold
+        mov g_knock_left, eax
+    held:
+        xor eax, eax
+        cmp g_knock_left, eax
+        jle store
+        dec g_knock_left
+        inc eax
+    store:
+        mov g_knock_shown, eax
+        mov eax, 0x0055A0C0
+        jmp eax
     }
 }
 
@@ -481,6 +514,8 @@ void patch_bind_operands(Sh4Site *sites, int count, int rate)
     g_move_gate_09 = (float)(0.9 * k);
     g_move_gate_02 = (float)(0.2 * k);
     g_stance_step = (float)(9.099999 * k);
+    g_knock_hold = (rate + 15) / 30 > 0 ? (rate + 15) / 30 : 1;
+    g_knock_left = 0;
     g_particle_rate = rate;
     g_particle_acc = 0;
 
@@ -594,6 +629,15 @@ void patch_bind_operands(Sh4Site *sites, int count, int rate)
             imm = (uint32_t)((uintptr_t)&title_particle_fps - next);
             break;
         }
+        case SH4_OPERAND_KNOCK_WIDTH_CALL: {
+            uintptr_t next = image_base() + site->rva + 4u;
+            imm = (uint32_t)((uintptr_t)&knock_width - next);
+            break;
+        }
+        case SH4_OPERAND_KNOCK_SHOWN:
+            /* FILD dword [0x010A57D0] -> FILD dword [g_knock_shown] */
+            imm = (uint32_t)(uintptr_t)&g_knock_shown;
+            break;
         case SH4_OPERAND_CLIP_FPS_CALL: {
             /* CALL 0x55AE50 (fps) used as clip frames per second: always 30 */
             uintptr_t next = image_base() + site->rva + 4u;
@@ -721,6 +765,8 @@ static const char *knob_name(int knob)
         return "input_pan_level";
     case SH4_KNOB_TICK_MOVE:
         return "tick_move";
+    case SH4_KNOB_TICK_KNOCK:
+        return "tick_knock";
     default:
         return "none";
     }
