@@ -519,6 +519,18 @@ the player values from `docs/re/TICK-RATE.md` §5.2 and the stance trace
 | `0x418480` | function | `playhead += delta` (with wrap); the delta is step-derived at `0x419610` (blend in `0x419580`) and `0x55AF4F` (synced clip, after `0x4184C0`) | decompiled |
 | `0x4184C0` | function | Returns `work+0x38` | decompiled |
 
+### Event screen fade (2026-12-01, `[tick] screen_fade`)
+
+| VA | Kind | Meaning | Evidence |
+|---|---|---|---|
+| `0x0137F98C` / `0x0137F990` / `0x0137F988` | ints | Level (0 clear … 0x80 black), target, speed per tick | `0x565CD0` |
+| `0x565CB0` | function | `(target, speed)`: start a fade (89 callers) | decompiled |
+| `0x565CA0` | function | Set level and target at once | decompiled |
+| `0x565CD0` | function | Once per tick from `0x4EFC07` (`0x4EFBC0`): move the level toward the target by the speed (to the target when the distance ≤ the speed), draw it with `0x565970(level)` while not 0. The speed's only reader | `get_xrefs_to 0x0137F988` |
+| `0x565D20` / `0x565D40` / `0x565D50` | functions | level == target / == 0 / == 0x80 | decompiled |
+| `0x4CD25D`, `0x4CD2A9`, `0x4D08C8`, `0x4D0A49`, `0x4EE04E` | code | `_ftol` of a float speed `128 / (s × fps)` (or `128 / fps × 0.25`): 0 at 60 for 2.13–4.27 s fades, which never finish | `docs/validation/10-screen-fade-2026-12-01.md` |
+| `0x4F4870` / `0x4F4FB0` | functions | Cinematic bars: draw / reset (top 512×51 `0x01079B98`, bottom 512×68 `0x01079B00`); their fade `0x4D2EE2`/`0x4D300B` scales with fps | decompiled; F6 call watch on `0x565840` |
+
 ## Not proven
 
 * What value `0x6E7DAC` receives at init (written from EBP at `0x403108`; no other writer) and

@@ -47,6 +47,7 @@ typedef struct Sh4Config {
     int tick_mouse;     /* 1 = mouse counts per tick (x 1/24, nine sites) scaled to the tick rate */
     int tick_move;      /* 1 = thresholds on the per-tick forward input and the weapon-ready step scaled to the tick rate */
     int tick_anim_step; /* 1 = clip steps in 30 Hz units, advanced by 30/rate (0x4192A0, 0x4184D0) */
+    int tick_screen_fade; /* 1 = script screen-fade speeds (0x565CB0) in 30 Hz units, stepped by 30/rate (0x565CD0) */
     int tick_knock;     /* 1 = the window-knock jolt (0x54C690) held rate/30 ticks */
     int tick_peephole;  /* 1 = peephole look gain/decay (0x508930, 0x508BC0) scaled to the tick rate */
     int tick_street;    /* 1 = street cars/pedestrians outside the window update 30 times per second */

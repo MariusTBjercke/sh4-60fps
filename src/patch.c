@@ -190,6 +190,95 @@ static void __cdecl anim_add_delta(int32_t *work, int32_t delta)
     ((GameWorkAddFn)(uintptr_t)0x00418480u)(work, anim_scale(delta));
 }
 
+/* [tick] screen_fade: the event screen fade (level 0x0137F98C, target
+ * 0x0137F990, integer speed 0x0137F988, 0..0x80; set by 0x565CB0, stepped once
+ * per tick by 0x565CD0 from 0x4EFC07). Script fades compute the speed as
+ * _ftol(128 / (seconds x fps)): a fade between 2.13 and 4.27 s gets 1 at 30 and
+ * 0 at 60, and a speed of 0 never reaches the target (part 2 of the toilet
+ * scene, world 2, stayed black). The _ftol calls of those sites return the
+ * stock 30 Hz speed scaled by 30/rate instead; a fraction is passed as a
+ * negative 8.8 fixed-point value, which only the DLL stepper below reads (the
+ * speed global has no other reader). docs/validation/10-screen-fade-2026-12-01.md */
+#define VA_FADE_SPEED 0x0137F988u
+#define VA_FADE_LEVEL 0x0137F98Cu
+#define VA_FADE_TARGET 0x0137F990u
+static int32_t g_fade_frac;
+static int32_t g_fade_last_speed;
+static int32_t g_fade_last_target = -1;
+
+static int32_t __cdecl fade_speed_encode(float per_tick)
+{
+    int32_t rate = *(volatile int32_t *)(uintptr_t)0x005D5248u;
+    int32_t s30;
+    int32_t q;
+    if (rate <= 30 || rate > 480) {
+        return (int32_t)per_tick; /* _ftol truncates */
+    }
+    /* per_tick = 128 / (seconds x rate): the stock speed is per_tick x rate / 30 */
+    s30 = (int32_t)((double)per_tick * (double)rate / 30.0 + 1e-4);
+    if (s30 <= 0) {
+        return 0; /* stalls at 30 Hz as well */
+    }
+    q = (int32_t)(((long long)s30 * 30 * 256) / rate);
+    if (q <= 0) {
+        q = 1;
+    }
+    if ((q & 0xFF) == 0) {
+        return q >> 8;
+    }
+    return -q;
+}
+
+/* Replaces CALL 0x575E30 (_ftol: ST0 -> EAX, pops ST0) right before the
+ * speed is pushed for 0x565CB0. */
+static __declspec(naked) void fade_speed_ftol(void)
+{
+    __asm {
+        sub esp, 4
+        fstp dword ptr [esp]
+        call fade_speed_encode
+        add esp, 4
+        ret
+    }
+}
+
+typedef void(__cdecl *GameFadeDrawFn)(int32_t level);
+
+/* Replaces CALL 0x565CD0 at 0x4EFC07. A speed >= 0 runs the original. */
+static void __cdecl fade_step(void)
+{
+    volatile int32_t *level = (volatile int32_t *)(uintptr_t)VA_FADE_LEVEL;
+    int32_t speed = *(volatile int32_t *)(uintptr_t)VA_FADE_SPEED;
+    int32_t target = *(volatile int32_t *)(uintptr_t)VA_FADE_TARGET;
+    int32_t cur, diff, dist, step;
+    if (speed >= 0) {
+        g_fade_frac = 0;
+        g_fade_last_speed = speed;
+        ((GameVoidFn)(uintptr_t)0x00565CD0u)();
+        return;
+    }
+    if (speed != g_fade_last_speed || target != g_fade_last_target) {
+        g_fade_frac = 0;
+        g_fade_last_speed = speed;
+        g_fade_last_target = target;
+    }
+    g_fade_frac += -speed;
+    step = g_fade_frac >> 8;
+    g_fade_frac &= 0xFF;
+    cur = *level;
+    diff = target - cur;
+    dist = diff < 0 ? -diff : diff;
+    if (dist <= step) {
+        cur = target;
+    } else {
+        cur += diff > 0 ? step : -step;
+    }
+    *level = cur;
+    if (cur != 0) {
+        ((GameFadeDrawFn)(uintptr_t)0x00565970u)(cur);
+    }
+}
+
 /* Street outside the apartment window (docs/validation/09-window-street-2026-11-30.md):
  * the car (0x54CD90) and pedestrian (0x550300) update callbacks move per tick
  * with no dt. The entity walker 0x553850 calls slot+0x404 (cdecl, the slot as
@@ -735,6 +824,16 @@ void patch_bind_operands(Sh4Site *sites, int count, int rate)
         case SH4_OPERAND_ANIM_STEP_CALL: {
             uintptr_t next = image_base() + site->rva + 4u;
             imm = (uint32_t)((uintptr_t)&anim_step_b - next);
+            break;
+        }
+        case SH4_OPERAND_FADE_SPEED_CALL: {
+            uintptr_t next = image_base() + site->rva + 4u;
+            imm = (uint32_t)((uintptr_t)&fade_speed_ftol - next);
+            break;
+        }
+        case SH4_OPERAND_FADE_STEP_CALL: {
+            uintptr_t next = image_base() + site->rva + 4u;
+            imm = (uint32_t)((uintptr_t)&fade_step - next);
             break;
         }
         case SH4_OPERAND_KNOCK_SHOWN:

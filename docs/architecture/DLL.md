@@ -152,6 +152,7 @@ title          = 0   ; 1 = title menu pulse (0x5289AA) and fade-in steps (0x52A8
 mouse          = 0   ; 1 = mouse counts per tick x 1/24 (0x5BD6D4, nine operands; -1/24 in the 1.0.0.1 cave 0x5B62A9) x rate/30, first-person look steps 1/15 and 0.1 x 30/rate
 peephole       = 0   ; 1 = peephole look gain 0.015/0.0075 and decay 0.9 per tick (0x508930, 0x508BC0) scaled to the tick rate
 anim_step      = 0   ; 1 = clip steps in stock 30 Hz units: the four timebase reads (0x418D55, 0x4180AB, 0x4180D4, 0x4190EC) read a DLL 256, and the steppers (CALL 0x418E80 at 0x4192A6; the three CALL 0x4184D0; the two step-derived CALL 0x418480) net step x 30/rate, remainder spread by the frame counter (docs/validation/10-anim-step-2026-12-01.md)
+screen_fade    = 0   ; 1 = event screen fade (0x0137F98C level / 0x0137F990 target / 0x0137F988 speed): the five _ftol speed calls (0x4CD25D, 0x4CD2A9, 0x4D08C8, 0x4D0A49, 0x4EE04E) return the stock 30 Hz speed x 30/rate (a fraction as a negative 8.8 value) and CALL 0x565CD0 at 0x4EFC07 goes to a DLL stepper that accumulates it (docs/validation/10-screen-fade-2026-12-01.md)
 knock          = 0   ; 1 = the window-knock jolt (0x010A57D0, read by the overlay 0x54C690 once per tick) held rate/30 ticks: CALL 0x55A0C0 at 0x54C6AC to a DLL wrapper, FILD at 0x54C703 reads the held value
 move           = 0   ; 1 = thresholds on the per-tick forward input p[0] (0x52EEE0: stick x 30/fps) and the weapon-ready step 9.1 scaled to the tick rate: the weapon-ready walk (0x534620, 0x53C9E0) and 0x53CF60, 0x531BF0, 0x537B80
 street         = 0   ; 1 = street cars (0x54CD90) and pedestrians (0x550300) outside the window update 30 times per second (DLL callback wrappers)
@@ -267,6 +268,11 @@ yaw `0x01083514` (set from the view by `0x4FFA80`, turned toward a target by the
 "walk vs view" change is listed when body yaw minus view heading, rounded to 15°, holds a new
 value for 0.3 s. The camera look-at `0x010834C0`, the interaction lock `0x010835D8` and the
 interaction step `0x010835DC` (`0x501320`) are listed as changes too.
+
+Fades (after 0.2.1): each per-second line ends with `fade s/l`, the main-loop fade state
+`0x0107BF60` (also listed as a change) and its level `0xED5770`, and `scr level>target@speed`, the
+event screen fade `0x0137F98C`/`0x0137F990`/`0x0137F988` (a negative speed is the 8.8 fraction
+of `[tick] screen_fade`).
 
 ```
 tick: stock 30 Hz simulation (rate key) at frame 845: period=333333 fps=30 anim step=256, 8/8 sites switched

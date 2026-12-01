@@ -7,6 +7,13 @@
 - `[tick] anim_step` (on in the shipped ini): every animation clip advances at its stock speed at
   60 Hz. Loops that started during a load screen or a menu ran twice as fast: the subway escalator
   and the ceiling fans (`docs/validation/10-anim-step-2026-12-01.md`).
+- `[tick] screen_fade` (on in the shipped ini): cutscene fades whose speed rounded down to 0 at
+  60 Hz never finished, so part 2 of the toilet scene in the subway stayed black. They now take
+  the same time as at 30 Hz (`docs/validation/10-screen-fade-2026-12-01.md`).
+
+### Changed
+
+- The bug report lists the main-loop fade and the cutscene screen fade once per second.
 
 ## [0.2.1] - 2026-12-01
 

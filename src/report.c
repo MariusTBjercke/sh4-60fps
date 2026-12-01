@@ -51,13 +51,14 @@ enum {
     F_LOOKAT,
     F_ILOCK,
     F_ISTEP,
+    F_FADE,
     F_COUNT
 };
 
 static const char *const kFieldName[F_COUNT] = {
     "rate", "game state", "menu", "world", "scene", "player state", "player block", "player anim",
     "player hp", "walk vs view (deg, apartment)", "camera look-at",
-    "interaction lock", "interaction step"};
+    "interaction lock", "interaction step", "loop fade state"};
 
 typedef struct Sample {
     uint32_t tick;
@@ -67,6 +68,8 @@ typedef struct Sample {
     float forward;
     float yaw;       /* player body yaw, radians */
     float fpcam;     /* first-person camera yaw, radians */
+    uint32_t fade;   /* loop fade level 0xED5770 */
+    int32_t sfade[3]; /* event screen fade 0x0137F98C level, 0x0137F990 target, 0x0137F988 speed */
     float cam_x;     /* camera forward x/z */
     float cam_z;
 } Sample;
@@ -170,6 +173,11 @@ static void read_sample(Sample *s)
     s->field[F_LOOKAT] = read_u32(0x010834C0u);  /* 1 while 0x4FFDA0 turns the view to a target */
     s->field[F_ILOCK] = read_u32(0x010835D8u);   /* interaction input lock (0x501320) */
     s->field[F_ISTEP] = read_u32(0x010835DCu);   /* interaction state 0..4 (0x501320) */
+    s->field[F_FADE] = read_u32(0x0107BF60u);    /* main-loop fade state machine (0x415110) */
+    s->fade = read_u32(0x00ED5770u);             /* its level, 0..0x80 */
+    s->sfade[0] = (int32_t)read_u32(0x0137F98Cu); /* event screen fade level (0x565CD0) */
+    s->sfade[1] = (int32_t)read_u32(0x0137F990u);
+    s->sfade[2] = (int32_t)read_u32(0x0137F988u);
 }
 
 static void push_event(double t, uint32_t tick, int field, uint32_t old_value, uint32_t new_value)
@@ -319,14 +327,15 @@ static void write_report(double t, const Sample *now)
             continue;
         }
         line(f, "  %3.0f s ago: %3u ticks gap %4.0f ms | %ld Hz w%ld s%ld gs%ld m%ld | hp %.1f st %ld "
-                "anim %ld fwd %.2f pos %.1f %.1f %.1f | body %4.0f view %4.0f fpcam %4.0f %s", age, s->ticks, s->max_gap * 1000.0,
+                "anim %ld fwd %.2f pos %.1f %.1f %.1f | body %4.0f view %4.0f fpcam %4.0f | fade %ld/%lu scr %ld>%ld@%ld %s", age, s->ticks, s->max_gap * 1000.0,
              (long)(int32_t)l->field[F_FPS], (long)(int32_t)l->field[F_WORLD],
              (long)(int32_t)l->field[F_SCENE], (long)(int32_t)l->field[F_STATE0],
              (long)(int32_t)l->field[F_MENU], (double)as_float(l->field[F_HP]),
              (long)(int32_t)l->field[F_PSTATE], (long)(int32_t)l->field[F_ANIM],
              (double)s->max_forward, (double)l->pos[0], (double)l->pos[1], (double)l->pos[2],
              wrap_deg((double)l->yaw * 57.29577951308232), heading_deg(l->cam_x, l->cam_z),
-             wrap_deg((double)l->fpcam * 57.29577951308232), moved);
+             wrap_deg((double)l->fpcam * 57.29577951308232), (long)(int32_t)l->field[F_FADE],
+             (unsigned long)l->fade, (long)l->sfade[0], (long)l->sfade[1], (long)l->sfade[2], moved);
     }
     line(f, "");
 
@@ -369,7 +378,7 @@ static int game_has_focus(void)
 
 static DWORD WINAPI report_thread(LPVOID parameter)
 {
-    Sample last;
+    Sample last = {0};
     int have = 0;
     double last_tick_t = 0.0;
     int was_down = 0;
