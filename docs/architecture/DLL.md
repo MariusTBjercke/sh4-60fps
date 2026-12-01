@@ -152,10 +152,13 @@ title          = 0   ; 1 = title menu pulse (0x5289AA) and fade-in steps (0x52A8
 mouse          = 0   ; 1 = mouse counts per tick x 1/24 (0x5BD6D4, nine operands; -1/24 in the 1.0.0.1 cave 0x5B62A9) x rate/30, first-person look steps 1/15 and 0.1 x 30/rate
 peephole       = 0   ; 1 = peephole look gain 0.015/0.0075 and decay 0.9 per tick (0x508930, 0x508BC0) scaled to the tick rate
 anim_step      = 0   ; 1 = clip steps in stock 30 Hz units: the four timebase reads (0x418D55, 0x4180AB, 0x4180D4, 0x4190EC) read a DLL 256, and the steppers (CALL 0x418E80 at 0x4192A6; the three CALL 0x4184D0; the two step-derived CALL 0x418480) net step x 30/rate, remainder spread by the frame counter (docs/validation/10-anim-step-2026-12-01.md)
+scene_speed    = 0   ; 1 = the cutscene motion player steps 30 / the current rate frames per tick: the operand of FLD [0x012E7C50] at 0x560A6E points at a DLL float that follows every rate switch (0x5600B0 set it once, so a scene set up at 30 Hz ran 2x at 60, and F7 inside a scene broke it) (docs/validation/10-scene-speed-2026-12-01.md)
+scene_jump     = 0   ; 1 = the cutscene motion stream (0x560860) does not blend across a jump between two 30 Hz frames: CALL 0x41B9C0 at 0x5604DC (position, more than 40 units) and CALL 0x41C370 at 0x5605FC (rotation, more than 60 degrees) go to DLL wrappers that use frac 0 above 30 Hz; the subway escalator steps and camera cuts (docs/validation/10-scene-jump-2026-12-01.md)
 screen_fade    = 0   ; 1 = event screen fade (0x0137F98C level / 0x0137F990 target / 0x0137F988 speed): the five _ftol speed calls (0x4CD25D, 0x4CD2A9, 0x4D08C8, 0x4D0A49, 0x4EE04E) return the stock 30 Hz speed x 30/rate (a fraction as a negative 8.8 value) and CALL 0x565CD0 at 0x4EFC07 goes to a DLL stepper that accumulates it (docs/validation/10-screen-fade-2026-12-01.md)
 knock          = 0   ; 1 = the window-knock jolt (0x010A57D0, read by the overlay 0x54C690 once per tick) held rate/30 ticks: CALL 0x55A0C0 at 0x54C6AC to a DLL wrapper, FILD at 0x54C703 reads the held value
 move           = 0   ; 1 = thresholds on the per-tick forward input p[0] (0x52EEE0: stick x 30/fps) and the weapon-ready step 9.1 scaled to the tick rate: the weapon-ready walk (0x534620, 0x53C9E0) and 0x53CF60, 0x531BF0, 0x537B80
 street         = 0   ; 1 = street cars (0x54CD90) and pedestrians (0x550300) outside the window update 30 times per second (DLL callback wrappers)
+scene_lock     = 0   ; 1 = the rate key (F7) is ignored while a cutscene plays: the toggle thread watches the scene player frame 0x01076DC0 (0x01076CE0 + 0xE0); it counts as running while the frame moved in the last 30 ticks (ticks with a menu open not counted); a press during a scene is ignored and logged ("rate key ignored during a cutscene"), the player presses it again afterwards; "tick: cutscene running/ended" in the log
 menus          = 0   ; 1 = switch to the stock 30 Hz simulation while the top-level state 0x01236D4C is 3 (title), 4 (load/save) or 5 (options), or 6 (in game) with the in-game menu state 0x0107BF54 != 0
 clip_time      = 0   ; 1 = 22 player-action CALL 0x55AE60 (clip frame x 1/fps) -> DLL FLD 1/30 (pickup prompt) and the four fps-relative crouch hold frames -> 28; needs anim_fps = 60
 
@@ -187,10 +190,10 @@ watch1         = 0   ; hex address: F6 arms a hardware write watch on the main t
 watch2         = 0   ; a second address for the same watch
 exec1          = 0   ; hex address of a function: F6 also logs its callers and first two arguments (execute breakpoint)
 exec2          = 0   ; a second function
+watch_file     = 0   ; 1 = also arm the write watch while sh4_60fps_watch.txt (one or two hex addresses) exists in the game folder, and disarm and log the writers when it is removed; for heap addresses a script finds at run time (local/scripts-2026-12-01/stepwatch.py)
 trace1         = 0   ; hex address: log every change of this dword with time and tick (trace1..trace4, observe only)
 dialogue       = 0   ; 1 = log every subtitle line change / clear / re-arm and the line-script steps as "dlg:" (observe only)
 cam            = 0   ; 1 = log the third-person camera aim per tick while the pan key is held or the pan is returning, as "cam:" (observe only)
-watch_file     = 0   ; 1 = also arm the write watch while sh4_60fps_watch.txt (one or two hex addresses) exists in the game folder, and disarm and log the writers when it is removed; for heap addresses a script finds at run time (local/scripts-2026-12-01/stepwatch.py)
 entities       = 0   ; 1 = once a second, log every entity slot whose draw object moved: callback, position, speed per second and per tick, as "ent:" (observe only)
 
 [interp]

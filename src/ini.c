@@ -134,6 +134,8 @@ void ini_defaults(Sh4Config *config)
     config->tick_move = 0;
     config->tick_knock = 0;
     config->tick_anim_step = 0;
+    config->tick_scene_jump = 0;
+    config->tick_scene_speed = 0;
     config->tick_screen_fade = 0;
     config->tick_mouse = 0;
     config->input_mouse_look = 0;
@@ -146,6 +148,7 @@ void ini_defaults(Sh4Config *config)
     config->input_pan_invert_x = 0;
     config->input_pan_invert_y = 0;
     config->tick_menus = 0;
+    config->tick_scene_lock = 0;
     config->dev_skip_intro = 0;
     config->dev_quicksave_slot = 0;
     config->interp_camera = 0;
@@ -160,10 +163,10 @@ void ini_defaults(Sh4Config *config)
     config->debug_watch2 = 0;
     config->debug_exec1 = 0;
     config->debug_exec2 = 0;
+    config->debug_watch_file = 0;
     config->debug_dialogue = 0;
     config->debug_entities = 0;
     config->debug_cam = 0;
-    config->debug_watch_file = 0;
     config->keys[SH4_KEY_RATE] = VK_F7;
     config->keys[SH4_KEY_WATCH] = 0;  /* developer keys: off unless set (F6, F8, F9, F11 before 0.1.0) */
     config->keys[SH4_KEY_REDRAW] = 0;
@@ -289,6 +292,14 @@ static void apply_key(Sh4Config *config, const char *section, const char *key,
             set_int(&config->tick_anim_step, value, 0, 1, section, key, line);
             return;
         }
+        if (_stricmp(key, "scene_speed") == 0) {
+            set_int(&config->tick_scene_speed, value, 0, 1, section, key, line);
+            return;
+        }
+        if (_stricmp(key, "scene_jump") == 0) {
+            set_int(&config->tick_scene_jump, value, 0, 1, section, key, line);
+            return;
+        }
         if (_stricmp(key, "knock") == 0) {
             set_int(&config->tick_knock, value, 0, 1, section, key, line);
             return;
@@ -303,6 +314,10 @@ static void apply_key(Sh4Config *config, const char *section, const char *key,
         }
         if (_stricmp(key, "mouse") == 0) {
             set_int(&config->tick_mouse, value, 0, 1, section, key, line);
+            return;
+        }
+        if (_stricmp(key, "scene_lock") == 0) {
+            set_int(&config->tick_scene_lock, value, 0, 1, section, key, line);
             return;
         }
         if (_stricmp(key, "menus") == 0) {
@@ -402,6 +417,10 @@ static void apply_key(Sh4Config *config, const char *section, const char *key,
             set_int(&config->debug_entities, value, 0, 1, section, key, line);
             return;
         }
+        if (_stricmp(key, "watch_file") == 0) {
+            set_int(&config->debug_watch_file, value, 0, 1, section, key, line);
+            return;
+        }
         if (_strnicmp(key, "trace", 5) == 0 && key[5] >= '1' && key[5] <= '4' && key[6] == 0) {
             char *end = NULL;
             unsigned long parsed = strtoul(value, &end, 0);
@@ -417,10 +436,6 @@ static void apply_key(Sh4Config *config, const char *section, const char *key,
             char *end = NULL;
             unsigned long parsed = strtoul(value, &end, 0);
             if (end == value || *end != '\0') {
-        if (_stricmp(key, "watch_file") == 0) {
-            set_int(&config->debug_watch_file, value, 0, 1, section, key, line);
-            return;
-        }
                 log_warn("ini: line %d: [%s] %s = %s is not an address", line, section, key, value);
                 return;
             }

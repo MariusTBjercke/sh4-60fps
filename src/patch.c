@@ -19,6 +19,10 @@ static int g_applied_count;
 /* DLL-owned constants for operand sites; they live as long as the DLL. Each
  * is the stock 30 Hz value scaled to the tick rate. */
 #define SH4_PI 3.14159265358979323846
+/* [tick] scene_speed: frames per tick of the cutscene motion player, 30 / the
+ * current rate; read by 0x560A6E instead of 0x012E7C50 and updated on every
+ * rate switch (patch_rate_changed) */
+static volatile float g_scene_step = 1.0f;
 static volatile float g_eye_pulse_step; /* pi/12 per tick at 30 Hz (0x4F4D4F) */
 static volatile float g_hp_status_step; /* pi/32 (0x50E14E) */
 static volatile float g_hp_low_step;    /* pi/8  (0x50E1A9) */
@@ -188,6 +192,51 @@ typedef void(__cdecl *GameWorkAddFn)(int32_t *work, int32_t delta);
 static void __cdecl anim_add_delta(int32_t *work, int32_t delta)
 {
     ((GameWorkAddFn)(uintptr_t)0x00418480u)(work, anim_scale(delta));
+}
+
+/* [tick] scene_jump: the scene motion player 0x560860 (context 0x01076CE0)
+ * blends every channel between two streamed 30 Hz frames with
+ * frac = (frame - f0) / (f1 - f0). At 30 Hz frac is always 0; at 60 Hz it is
+ * 0.5 every other tick, so a value that jumps between two frames (the subway
+ * escalator steps wrapping back by one step, a camera cut) is drawn halfway for
+ * one tick. Above 30 Hz these wrappers blend with frac 0 across such a jump,
+ * which is what 30 Hz shows (docs/validation/10-scene-jump-2026-12-01.md). */
+#define SCENE_JUMP_POS 40.0f      /* units between two 30 Hz frames */
+#define SCENE_JUMP_COS 0.8660254f /* |dot| below this: more than 60 degrees between two frames */
+typedef void(__cdecl *GameBlendFn)(float *out, const float *a, const float *b, float frac);
+
+static int scene_fast(void)
+{
+    return *(volatile int32_t *)(uintptr_t)0x005D5248u > 30;
+}
+
+/* Replaces CALL 0x41B9C0 (xyz lerp, w from a) at 0x5604DC. */
+static void __cdecl scene_lerp(float *out, const float *a, const float *b, float frac)
+{
+    if (frac != 0.0f && scene_fast()) {
+        float dx = b[0] - a[0];
+        float dy = b[1] - a[1];
+        float dz = b[2] - a[2];
+        if (dx * dx + dy * dy + dz * dz > SCENE_JUMP_POS * SCENE_JUMP_POS) {
+            frac = 0.0f;
+        }
+    }
+    ((GameBlendFn)(uintptr_t)0x0041B9C0u)(out, a, b, frac);
+}
+
+/* Replaces CALL 0x41C370 (thunk of the quaternion slerp 0x421D70) at 0x5605FC. */
+static void __cdecl scene_slerp(float *out, const float *a, const float *b, float frac)
+{
+    if (frac != 0.0f && scene_fast()) {
+        float dot = a[0] * b[0] + a[1] * b[1] + a[2] * b[2] + a[3] * b[3];
+        if (dot < 0.0f) {
+            dot = -dot;
+        }
+        if (dot < SCENE_JUMP_COS) {
+            frac = 0.0f;
+        }
+    }
+    ((GameBlendFn)(uintptr_t)0x0041C370u)(out, a, b, frac);
 }
 
 /* [tick] screen_fade: the event screen fade (level 0x0137F98C, target
@@ -661,6 +710,13 @@ static void put_u32(uint8_t *out, uint32_t value)
     out[3] = (uint8_t)((value >> 24) & 0xFFu);
 }
 
+void patch_rate_changed(int rate)
+{
+    if (rate > 0) {
+        g_scene_step = 30.0f / (float)rate;
+    }
+}
+
 void patch_bind_operands(Sh4Site *sites, int count, int rate)
 {
     double k;
@@ -669,6 +725,7 @@ void patch_bind_operands(Sh4Site *sites, int count, int rate)
     }
     k = 30.0 / (double)rate;
     g_eye_pulse_step = (float)(SH4_PI / 12.0 * k);
+    g_scene_step = (float)k;
     g_hp_status_step = (float)(SH4_PI / 32.0 * k);
     g_hp_low_step = (float)(SH4_PI / 8.0 * k);
     g_hp_mid_step = (float)(SH4_PI / 12.0 * k);
@@ -699,6 +756,9 @@ void patch_bind_operands(Sh4Site *sites, int count, int rate)
         switch (site->operand) {
         case SH4_OPERAND_EYE_PULSE_STEP:
             constant = &g_eye_pulse_step;
+            break;
+        case SH4_OPERAND_SCENE_STEP:
+            constant = &g_scene_step;
             break;
         case SH4_OPERAND_HP_STATUS_STEP:
             constant = &g_hp_status_step;
@@ -829,6 +889,16 @@ void patch_bind_operands(Sh4Site *sites, int count, int rate)
         case SH4_OPERAND_FADE_SPEED_CALL: {
             uintptr_t next = image_base() + site->rva + 4u;
             imm = (uint32_t)((uintptr_t)&fade_speed_ftol - next);
+            break;
+        }
+        case SH4_OPERAND_SCENE_LERP_CALL: {
+            uintptr_t next = image_base() + site->rva + 4u;
+            imm = (uint32_t)((uintptr_t)&scene_lerp - next);
+            break;
+        }
+        case SH4_OPERAND_SCENE_SLERP_CALL: {
+            uintptr_t next = image_base() + site->rva + 4u;
+            imm = (uint32_t)((uintptr_t)&scene_slerp - next);
             break;
         }
         case SH4_OPERAND_FADE_STEP_CALL: {
@@ -971,6 +1041,10 @@ static const char *knob_name(int knob)
         return "tick_knock";
     case SH4_KNOB_TICK_ANIM_STEP:
         return "tick_anim_step";
+    case SH4_KNOB_TICK_SCENE_JUMP:
+        return "tick_scene_jump";
+    case SH4_KNOB_TICK_SCENE_SPEED:
+        return "tick_scene_speed";
     default:
         return "none";
     }

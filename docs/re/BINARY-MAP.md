@@ -519,6 +519,19 @@ the player values from `docs/re/TICK-RATE.md` §5.2 and the stance trace
 | `0x418480` | function | `playhead += delta` (with wrap); the delta is step-derived at `0x419610` (blend in `0x419580`) and `0x55AF4F` (synced clip, after `0x4184C0`) | decompiled |
 | `0x4184C0` | function | Returns `work+0x38` | decompiled |
 
+### Cutscene motion stream (2026-12-01, `[tick] scene_jump`)
+
+| VA | Kind | Meaning | Evidence |
+|---|---|---|---|
+| `0x4F2BB0` | function | Runs a streamed cutscene; feeds blocks (`0x560230`, `0x560C40`) and steps the player | decompiled |
+| `0x560860` | function | Scene motion player step, once per tick on context `0x01076CE0`: finds the two streamed 30 Hz blocks (frame number at block `+2`, triple buffer) around the frame float `+0xE0`, `frac = (frame − f0)/(f1 − f0)`, blends 16 channels through `0x560310`, then frame += `0x012E7C50` | decompiled |
+| `0x012E7C50` | float | Frame step per tick, `30.0 / fps`, set once by `0x5600B0` (from `0x4F1D65`) when the player is set up; a scene set up at 30 Hz ran 2× at 60, and F7 mid-scene kept the old step. Only reader `0x560A6E` (`FLD`), redirected by `[tick] scene_speed` | `0x5600B0` decompiled, `get_xrefs_to` |
+| `0x560300` | function | Returns the frame float `ctx+0xE0` | decompiled |
+| `0x560310` | function | Per element: type from `0x699C48` (ids 0–15) or `0x699D08` (0x80–0x87), 12 bytes each: id, blend(target, a, b, frac), target(obj, index) | decompiled, table read from the exe |
+| `0x5604C0` | function | Type 4/0x81/0x84: position lerp `0x41B9C0` (call at `0x5604DC`) plus offset `0x012E7C60` → `0x419FB0` | decompiled |
+| `0x5605E0` | function | Type 1/0x80/0x83: rotation slerp via `0x41C370` → `0x421D70` (call at `0x5605FC`) → `0x41A020` | decompiled |
+| `0x560B20` | function | Stream copy into the block triple buffer (`% 3`); the write the step-node watch hit first | `[debug] watch_file` run |
+
 ### Event screen fade (2026-12-01, `[tick] screen_fade`)
 
 | VA | Kind | Meaning | Evidence |

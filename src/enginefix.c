@@ -44,6 +44,8 @@ typedef struct KnobState {
     int knock;        /* window-knock jolt held rate/30 ticks */
     int anim_step;    /* clip steps in 30 Hz units, advanced by 30/rate */
     int screen_fade;  /* script screen-fade speeds in 30 Hz units */
+    int scene_speed;  /* the cutscene motion player steps 30 / the current rate frames per tick */
+    int scene_jump;   /* the scene motion stream does not blend across a jump between two 30 Hz frames */
     int mouse;        /* mouse counts per tick scaled to the tick rate */
     int mouse_look;   /* 1:1 first-person mouse look ([input] mouse_look) */
     int mouse_pan;    /* third-person camera pan with the mouse while [input] pan_key is held */
@@ -101,6 +103,10 @@ static int site_enabled(const Sh4Site *site, const KnobState *knobs)
         return knobs->anim_step;
     case SH4_KNOB_TICK_SCREEN_FADE:
         return knobs->screen_fade;
+    case SH4_KNOB_TICK_SCENE_JUMP:
+        return knobs->scene_jump;
+    case SH4_KNOB_TICK_SCENE_SPEED:
+        return knobs->scene_speed;
     case SH4_KNOB_TICK_MOUSE:
         return knobs->mouse;
     case SH4_KNOB_INPUT_MOUSE_LOOK:
@@ -184,7 +190,8 @@ static void resolve_knobs(const Sh4Config *config, KnobState *knobs, int *effect
             config->tick_hp_bar || config->tick_turn || config->tick_clip_time ||
             config->tick_title || config->tick_street || config->tick_peephole ||
             config->tick_mouse || config->tick_move || config->tick_knock || config->tick_anim_step ||
-            config->tick_screen_fade) {
+            config->tick_screen_fade || config->tick_scene_jump ||
+            config->tick_scene_speed) {
             log_warn("knobs: [tick] keys ignored at present_fps=30");
         }
         log_line(0, "knobs: present_fps=30 -> stock clock (window fix=%d, dev skip_intro=%d)",
@@ -213,6 +220,8 @@ static void resolve_knobs(const Sh4Config *config, KnobState *knobs, int *effect
     knobs->knock = (knobs->fps_global && config->tick_knock) ? 1 : 0;
     knobs->anim_step = (knobs->fps_global && config->tick_anim_step) ? 1 : 0;
     knobs->screen_fade = (knobs->fps_global && config->tick_screen_fade) ? 1 : 0;
+    knobs->scene_jump = (knobs->fps_global && config->tick_scene_jump) ? 1 : 0;
+    knobs->scene_speed = (knobs->fps_global && config->tick_scene_speed) ? 1 : 0;
     knobs->mouse = (knobs->fps_global && config->tick_mouse) ? 1 : 0;
     knobs->mouse_look = config->input_mouse_look ? 1 : 0;
     knobs->mouse_pan = config->input_pan_key != 0 ? 1 : 0;
@@ -223,9 +232,9 @@ static void resolve_knobs(const Sh4Config *config, KnobState *knobs, int *effect
     *effective_fps = knobs->fps_global ? 60 : 30;
 
     log_line(0, "knobs: present=%d fps_global=%d legacy_130=%d anim=%d window=%d fade=%d gates=%d "
-                "step_ramp=%d fp_bob=%d dialogue=%d eye=%d hp_bar=%d turn=%d clip_time=%d title=%d street=%d peephole=%d move=%d knock=%d anim_step=%d screen_fade=%d mouse=%d interp=%d", knobs->present, knobs->fps_global,
+                "step_ramp=%d fp_bob=%d dialogue=%d eye=%d hp_bar=%d turn=%d clip_time=%d title=%d street=%d peephole=%d move=%d knock=%d anim_step=%d scene_jump=%d scene_speed=%d screen_fade=%d mouse=%d interp=%d", knobs->present, knobs->fps_global,
              knobs->legacy_130, knobs->anim, knobs->window, knobs->fade, knobs->gates,
-             knobs->step_ramp, knobs->fp_bob, knobs->dialogue, knobs->eye, knobs->hp_bar, knobs->turn, knobs->clip_time, knobs->title, knobs->street, knobs->peephole, knobs->move, knobs->knock, knobs->anim_step, knobs->screen_fade, knobs->mouse, knobs->interp);
+             knobs->step_ramp, knobs->fp_bob, knobs->dialogue, knobs->eye, knobs->hp_bar, knobs->turn, knobs->clip_time, knobs->title, knobs->street, knobs->peephole, knobs->move, knobs->knock, knobs->anim_step, knobs->scene_jump, knobs->scene_speed, knobs->screen_fade, knobs->mouse, knobs->interp);
     if (config->tick_clip_time && !knobs->anim) {
         log_warn("knobs: [tick] clip_time=1 ignored because anim_fps is not 60 (clip frames are "
                  "only 1/30 s with the animation timebase fix)");
@@ -342,9 +351,9 @@ static void on_process_attach(HINSTANCE instance)
                 "experimental=%d", config.present_fps, config.fps_global, config.legacy_130,
              config.anim_fps, config.match_dt, config.experimental);
     log_line(0, "ini: fixes.window_look=%d tick.fade=%d tick.gates=%d tick.step_ramp=%d "
-                "tick.fp_bob=%d tick.dialogue=%d tick.eye=%d tick.hp_bar=%d tick.turn=%d tick.clip_time=%d tick.title=%d tick.street=%d tick.peephole=%d tick.move=%d tick.knock=%d tick.anim_step=%d tick.screen_fade=%d tick.mouse=%d tick.menus=%d dev.skip_intro=%d",
+                "tick.fp_bob=%d tick.dialogue=%d tick.eye=%d tick.hp_bar=%d tick.turn=%d tick.clip_time=%d tick.title=%d tick.street=%d tick.peephole=%d tick.move=%d tick.knock=%d tick.anim_step=%d tick.scene_jump=%d tick.scene_speed=%d tick.screen_fade=%d tick.mouse=%d tick.menus=%d tick.scene_lock=%d dev.skip_intro=%d",
              config.window_look, config.tick_fade, config.tick_gates, config.tick_step_ramp,
-             config.tick_fp_bob, config.tick_dialogue, config.tick_eye, config.tick_hp_bar, config.tick_turn, config.tick_clip_time, config.tick_title, config.tick_street, config.tick_peephole, config.tick_move, config.tick_knock, config.tick_anim_step, config.tick_screen_fade, config.tick_mouse, config.tick_menus, config.dev_skip_intro);
+             config.tick_fp_bob, config.tick_dialogue, config.tick_eye, config.tick_hp_bar, config.tick_turn, config.tick_clip_time, config.tick_title, config.tick_street, config.tick_peephole, config.tick_move, config.tick_knock, config.tick_anim_step, config.tick_scene_jump, config.tick_scene_speed, config.tick_screen_fade, config.tick_mouse, config.tick_menus, config.tick_scene_lock, config.dev_skip_intro);
     log_line(0, "ini: interp.camera=%d interp.actors=%d interp.replay=%d interp.blend=%d "
                 "interp.redraw_targets=%d telemetry.csv=%d "
                 "telemetry.flush_frames=%d telemetry.census=%d",
@@ -400,7 +409,7 @@ static void on_process_attach(HINSTANCE instance)
     }
     if (knobs.present && knobs.fps_global && summary.verify_failed == 0 && summary.blocked == 0 &&
         summary.write_failed == 0) {
-        tick_toggle_start(g_sites, SH4_SITE_COUNT, config.tick_menus);
+        tick_toggle_start(g_sites, SH4_SITE_COUNT, config.tick_menus, config.tick_scene_lock);
     }
 
     watch_start(config.debug_watch1, config.debug_watch2, config.debug_exec1, config.debug_exec2,

@@ -48,12 +48,15 @@ typedef struct Sh4Config {
     int tick_mouse;     /* 1 = mouse counts per tick (x 1/24, nine sites) scaled to the tick rate */
     int tick_move;      /* 1 = thresholds on the per-tick forward input and the weapon-ready step scaled to the tick rate */
     int tick_anim_step; /* 1 = clip steps in 30 Hz units, advanced by 30/rate (0x4192A0, 0x4184D0) */
+    int tick_scene_speed; /* 1 = the cutscene motion player steps 30 / the current rate frames per tick (0x560A6E) */
+    int tick_scene_jump; /* 1 = the scene motion stream does not blend across a jump between two 30 Hz frames (0x5604DC, 0x5605FC) */
     int tick_screen_fade; /* 1 = script screen-fade speeds (0x565CB0) in 30 Hz units, stepped by 30/rate (0x565CD0) */
     int tick_knock;     /* 1 = the window-knock jolt (0x54C690) held rate/30 ticks */
     int tick_peephole;  /* 1 = peephole look gain/decay (0x508930, 0x508BC0) scaled to the tick rate */
     int tick_street;    /* 1 = street cars/pedestrians outside the window update 30 times per second */
     int tick_title;     /* 1 = title menu pulse (0x5289AA) and fade-in steps scaled to the tick rate */
     int tick_menus;     /* 1 = run the stock 30 Hz simulation while a menu state is active */
+    int tick_scene_lock; /* 1 = the rate key is ignored while a cutscene plays (scene player frame 0x01076DC0 moving) */
     int dev_quicksave_slot; /* [dev] quicksave_slot: 1..30, 0 = off */
     int dev_skip_intro; /* 1 = dev: boot straight to the title menu, no attract movie */
 
@@ -70,10 +73,10 @@ typedef struct Sh4Config {
     unsigned debug_watch2;  /* [debug] watch2: second address */
     unsigned debug_exec1;   /* [debug] exec1: function for the F6 call watch (0 = off) */
     unsigned debug_exec2;   /* [debug] exec2: second function */
+    int debug_watch_file;   /* [debug] watch_file: 1 = arm the write watch while sh4_60fps_watch.txt exists in the game folder */
     int debug_cam;          /* [debug] cam: 1 = log the third-person camera aim per tick while panning */
     int debug_entities;     /* [debug] entities: 1 = log moving entity slots once a second */
     int debug_dialogue;     /* [debug] dialogue: 1 = log subtitle/message changes (observe only) */
-    int debug_watch_file;   /* [debug] watch_file: 1 = arm the write watch while sh4_60fps_watch.txt exists in the game folder */
     unsigned debug_trace[4]; /* [debug] trace1..trace4: dwords whose changes are logged */
     wchar_t telemetry_dir[MAX_PATH];   /* empty: use <dll folder>\telemetry */
     int keys[SH4_KEY_COUNT]; /* [keys]: virtual-key codes, 0 = off */

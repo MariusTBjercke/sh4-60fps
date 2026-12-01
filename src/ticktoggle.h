@@ -9,7 +9,7 @@
  * game is in a menu (title, load/save or options, or any in-game menu;
  * docs/validation/09-menus-2026-11-29.md) and returns to the F7 choice
  * when it leaves. */
-void tick_toggle_start(const Sh4Site *sites, int count, int menus);
+void tick_toggle_start(const Sh4Site *sites, int count, int menus, int scene_lock);
 void tick_toggle_stop(void);
 /* For the bug report: 0 when the switch is not running; otherwise 1, the F7
  * choice (1 = 60 Hz) and whether a menu holds the stock 30 Hz. */

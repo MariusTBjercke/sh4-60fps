@@ -72,6 +72,17 @@ static int g_user_fast = 1;  /* the F7 choice */
 static int g_menus;          /* [tick] menus */
 static int g_in_menu;        /* a menu state is active (only with g_menus) */
 static unsigned g_menu_switches;
+/* [tick] scene_lock: the cutscene motion player 0x560860 adds its step to the
+ * frame float at 0x01076CE0 + 0xE0 every tick while a scene plays and leaves
+ * it alone otherwise. A scene counts as running while that frame moved in
+ * the last SCENE_QUIET ticks (ticks with a menu open are not counted, so a
+ * paused scene stays running). The rate key is ignored until it has ended
+ * (docs/validation/10-scene-lock-2026-12-01.md). */
+#define VA_SCENE_FRAME 0x01076DC0u
+#define VA_TICK 0x013DC324u
+#define SCENE_QUIET 30u
+static int g_scene_lock;
+static int g_in_scene;
 
 /* Once a second: how far each entity's main clip playhead moved, in clip
  * seconds (7680 units = 1 s of clip at any timebase). Equal at 30 and 60 Hz
@@ -566,6 +577,7 @@ static void set_rate(int fast, const char *why)
     }
     *(volatile uint32_t *)(uintptr_t)VA_PERIOD = (uint32_t)(qpf / (unsigned long long)fps);
     *(volatile uint32_t *)(uintptr_t)VA_FPS = (uint32_t)fps;
+    patch_rate_changed(fps);
     *(volatile float *)(uintptr_t)VA_ANIM_FPS = anim_fps;
     *(volatile float *)(uintptr_t)VA_ANIM_INV = anim_inv;
     *(volatile int32_t *)(uintptr_t)VA_ANIM_STEP = 7680 / fps;
@@ -668,13 +680,52 @@ static void poll_menu(void)
     }
 }
 
+static void poll_scene(void)
+{
+    static uint32_t last_frame_bits;
+    static uint32_t last_tick;
+    static uint32_t quiet = SCENE_QUIET;
+    uint32_t frame_bits = 0;
+    uint32_t tick = 0;
+    int in_scene;
+    __try {
+        frame_bits = *(volatile uint32_t *)(uintptr_t)VA_SCENE_FRAME;
+        tick = *(volatile uint32_t *)(uintptr_t)VA_TICK;
+    } __except (1) {
+        return;
+    }
+    if (tick == last_tick) {
+        return;
+    }
+    if (last_tick == 0) {
+        last_frame_bits = frame_bits; /* first sample: nothing to compare yet */
+    }
+    if (frame_bits != last_frame_bits) {
+        quiet = 0;
+    } else if (!g_in_menu && quiet < SCENE_QUIET) {
+        quiet += tick - last_tick < SCENE_QUIET ? tick - last_tick : SCENE_QUIET;
+    }
+    last_frame_bits = frame_bits;
+    last_tick = tick;
+    in_scene = quiet < SCENE_QUIET;
+    if (in_scene != g_in_scene) {
+        g_in_scene = in_scene;
+        log_line(0, "tick: cutscene %s at frame %u", in_scene ? "running" : "ended", tick);
+    }
+}
+
 static DWORD WINAPI toggle_thread(LPVOID parameter)
 {
     int was_down = 0;
     (void)parameter;
     while (!g_stop) {
         int down = sh4_hotkey_down(SH4_KEY_RATE);
-        if (down && !was_down && game_focused()) {
+        if (g_scene_lock) {
+            poll_scene();
+        }
+        if (down && !was_down && game_focused() && g_scene_lock && g_in_scene) {
+            log_line(0, "tick: rate key ignored during a cutscene (press it again afterwards)");
+        } else if (down && !was_down && game_focused()) {
             g_user_fast = !g_user_fast;
             if (g_in_menu) {
                 log_line(0, "tick: rate key -> %s after the menu", g_user_fast ? "60 Hz" : "30 Hz");
@@ -695,8 +746,9 @@ static DWORD WINAPI toggle_thread(LPVOID parameter)
     return 0;
 }
 
-void tick_toggle_start(const Sh4Site *sites, int count, int menus)
+void tick_toggle_start(const Sh4Site *sites, int count, int menus, int scene_lock)
 {
+    g_scene_lock = scene_lock;
     g_sites = sites;
     g_count = count;
     g_fast = 1;

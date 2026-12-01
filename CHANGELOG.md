@@ -10,9 +10,19 @@
 - `[tick] screen_fade` (on in the shipped ini): cutscene fades whose speed rounded down to 0 at
   60 Hz never finished, so part 2 of the toilet scene in the subway stayed black. They now take
   the same time as at 30 Hz (`docs/validation/10-screen-fade-2026-12-01.md`).
+- `[tick] scene_speed` (on in the shipped ini): cutscenes set up while the game ran at 30 Hz, such as
+  Henry's crawl into the hole after loading a save, ran twice as fast at 60 Hz. Cutscenes now run at
+  their own speed at any rate, also after F7 (`docs/validation/10-scene-speed-2026-12-01.md`).
+- `[tick] scene_jump` (on in the shipped ini): in cutscenes the subway escalator steps no longer jump
+  back for one frame every 1.8 seconds at 60 Hz. Recorded cutscene motion is no longer blended
+  across a jump, such as the steps wrapping round or a camera cut
+  (`docs/validation/10-scene-jump-2026-12-01.md`).
 
 ### Added
 
+- `[tick] scene_lock` (on in the shipped ini): the rate key (F7) does nothing while a cutscene plays,
+  so a switch can no longer break a scene. Press it again afterwards
+  (`docs/validation/10-scene-lock-2026-12-01.md`).
 - `[keys] quicksave` with `[dev] quicksave_slot` (developer, off): save anywhere in free play into
   a chosen slot, loaded from the title screen as usual (`docs/validation/10-quicksave-2026-12-01.md`).
 - `[debug] watch_file` (developer, off): arms the write watch on addresses a script writes to

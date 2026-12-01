@@ -39,3 +39,7 @@ void patch_restore(void);
  * bytes, 0 its original bytes. The live bytes must be one of the two, or the
  * site is left alone and 0 is returned. */
 int patch_set(const Sh4Site *site, int patched);
+
+/* A rate switch (F7, [tick] menus): DLL values that must follow the current
+ * rate without re-patching ([tick] scene_speed). */
+void patch_rate_changed(int rate);
