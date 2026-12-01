@@ -190,6 +190,7 @@ exec2          = 0   ; a second function
 trace1         = 0   ; hex address: log every change of this dword with time and tick (trace1..trace4, observe only)
 dialogue       = 0   ; 1 = log every subtitle line change / clear / re-arm and the line-script steps as "dlg:" (observe only)
 cam            = 0   ; 1 = log the third-person camera aim per tick while the pan key is held or the pan is returning, as "cam:" (observe only)
+watch_file     = 0   ; 1 = also arm the write watch while sh4_60fps_watch.txt (one or two hex addresses) exists in the game folder, and disarm and log the writers when it is removed; for heap addresses a script finds at run time (local/scripts-2026-12-01/stepwatch.py)
 entities       = 0   ; 1 = once a second, log every entity slot whose draw object moved: callback, position, speed per second and per tick, as "ent:" (observe only)
 
 [interp]

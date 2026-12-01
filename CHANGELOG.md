@@ -15,6 +15,8 @@
 
 - `[keys] quicksave` with `[dev] quicksave_slot` (developer, off): save anywhere in free play into
   a chosen slot, loaded from the title screen as usual (`docs/validation/10-quicksave-2026-12-01.md`).
+- `[debug] watch_file` (developer, off): arms the write watch on addresses a script writes to
+  `sh4_60fps_watch.txt` while the game runs.
 
 ### Changed
 

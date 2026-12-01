@@ -163,6 +163,7 @@ void ini_defaults(Sh4Config *config)
     config->debug_dialogue = 0;
     config->debug_entities = 0;
     config->debug_cam = 0;
+    config->debug_watch_file = 0;
     config->keys[SH4_KEY_RATE] = VK_F7;
     config->keys[SH4_KEY_WATCH] = 0;  /* developer keys: off unless set (F6, F8, F9, F11 before 0.1.0) */
     config->keys[SH4_KEY_REDRAW] = 0;
@@ -416,6 +417,10 @@ static void apply_key(Sh4Config *config, const char *section, const char *key,
             char *end = NULL;
             unsigned long parsed = strtoul(value, &end, 0);
             if (end == value || *end != '\0') {
+        if (_stricmp(key, "watch_file") == 0) {
+            set_int(&config->debug_watch_file, value, 0, 1, section, key, line);
+            return;
+        }
                 log_warn("ini: line %d: [%s] %s = %s is not an address", line, section, key, value);
                 return;
             }

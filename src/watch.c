@@ -3,6 +3,8 @@
 #include "ini.h"
 #include "log.h"
 
+#include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include <windows.h>
 #include <tlhelp32.h>
@@ -29,6 +31,9 @@ static HANDLE g_thread;
 static volatile LONG g_stop;
 static DWORD g_main_tid;
 static int g_armed;
+static int g_watch_file;     /* [debug] watch_file */
+static int g_armed_by_file;
+static char g_watch_path[MAX_PATH];
 
 /* Runs on the game's main thread after a watched write (a trap: EIP is the
  * next instruction) or before a watched function's first instruction (a
@@ -249,12 +254,63 @@ static void log_hits(void)
     }
 }
 
+/* [debug] watch_file: 1 while the file exists and holds an address. */
+static int read_watch_file(uint32_t *a1, uint32_t *a2)
+{
+    char text[128];
+    size_t n;
+    char *end = NULL;
+    FILE *file = fopen(g_watch_path, "rb");
+    if (file == NULL) {
+        return 0;
+    }
+    n = fread(text, 1, sizeof(text) - 1, file);
+    fclose(file);
+    text[n] = 0;
+    *a1 = (uint32_t)strtoul(text, &end, 16);
+    *a2 = end != NULL ? (uint32_t)strtoul(end, NULL, 16) : 0;
+    return *a1 != 0;
+}
+
+static void poll_watch_file(void)
+{
+    uint32_t a1 = 0, a2 = 0;
+    int present = read_watch_file(&a1, &a2);
+    if (present && !g_armed) {
+        if (g_main_tid == 0) {
+            g_main_tid = find_main_thread();
+        }
+        g_address[0] = a1 & ~0x3u;
+        g_address[1] = a2 & ~0x3u;
+        InterlockedExchange(&g_hit_count, 0);
+        InterlockedExchange(&g_dropped, 0);
+        if (g_main_tid != 0 && set_breakpoints(1)) {
+            g_armed = 1;
+            g_armed_by_file = 1;
+            log_line(0, "watch: armed (file) on %08X %08X, main thread %lu", g_address[0],
+                     g_address[1], g_main_tid);
+        }
+    } else if (!present && g_armed && g_armed_by_file) {
+        if (set_breakpoints(0)) {
+            g_armed = 0;
+            g_armed_by_file = 0;
+            log_line(0, "watch: disarmed (file removed) on %08X %08X", g_address[0], g_address[1]);
+            log_hits();
+        }
+    }
+}
+
 static DWORD WINAPI watch_thread(LPVOID parameter)
 {
     int was_down = 0;
     DWORD last_log = GetTickCount();
+    DWORD last_poll = GetTickCount();
     (void)parameter;
     while (!g_stop) {
+        if (g_watch_file && GetTickCount() - last_poll >= 50u) {
+            last_poll = GetTickCount();
+            poll_watch_file();
+        }
         int down = sh4_hotkey_down(SH4_KEY_WATCH);
         if (down && !was_down) {
             DWORD pid = 0;
@@ -288,10 +344,23 @@ static DWORD WINAPI watch_thread(LPVOID parameter)
     return 0;
 }
 
-void watch_start(uint32_t address1, uint32_t address2, uint32_t exec1, uint32_t exec2)
+void watch_start(uint32_t address1, uint32_t address2, uint32_t exec1, uint32_t exec2,
+                 int watch_file)
 {
-    if (address1 == 0 && address2 == 0 && exec1 == 0 && exec2 == 0) {
+    if (address1 == 0 && address2 == 0 && exec1 == 0 && exec2 == 0 && !watch_file) {
         return;
+    }
+    g_watch_file = watch_file;
+    if (watch_file) {
+        char *slash;
+        GetModuleFileNameA(NULL, g_watch_path, MAX_PATH);
+        slash = strrchr(g_watch_path, 0x5C); /* backslash */
+        if (slash != NULL && (size_t)(slash - g_watch_path) + 22 < MAX_PATH) {
+            memcpy(slash + 1, "sh4_60fps_watch.txt", sizeof("sh4_60fps_watch.txt"));
+            log_line(0, "watch: [debug] watch_file arms the write watch while %s exists", g_watch_path);
+        } else {
+            g_watch_file = 0;
+        }
     }
     g_address[0] = address1 & ~0x3u;
     g_address[1] = address2 & ~0x3u;

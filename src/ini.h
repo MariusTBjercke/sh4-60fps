@@ -73,6 +73,7 @@ typedef struct Sh4Config {
     int debug_cam;          /* [debug] cam: 1 = log the third-person camera aim per tick while panning */
     int debug_entities;     /* [debug] entities: 1 = log moving entity slots once a second */
     int debug_dialogue;     /* [debug] dialogue: 1 = log subtitle/message changes (observe only) */
+    int debug_watch_file;   /* [debug] watch_file: 1 = arm the write watch while sh4_60fps_watch.txt exists in the game folder */
     unsigned debug_trace[4]; /* [debug] trace1..trace4: dwords whose changes are logged */
     wchar_t telemetry_dir[MAX_PATH];   /* empty: use <dll folder>\telemetry */
     int keys[SH4_KEY_COUNT]; /* [keys]: virtual-key codes, 0 = off */

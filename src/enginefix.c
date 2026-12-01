@@ -403,7 +403,8 @@ static void on_process_attach(HINSTANCE instance)
         tick_toggle_start(g_sites, SH4_SITE_COUNT, config.tick_menus);
     }
 
-    watch_start(config.debug_watch1, config.debug_watch2, config.debug_exec1, config.debug_exec2);
+    watch_start(config.debug_watch1, config.debug_watch2, config.debug_exec1, config.debug_exec2,
+                config.debug_watch_file);
     if (config.debug_dialogue) {
         dlg_probe_start();
     }
