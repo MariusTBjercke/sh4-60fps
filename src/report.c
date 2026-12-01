@@ -9,6 +9,7 @@
 #include <share.h>
 #include <stdarg.h>
 #include <stdint.h>
+#include <math.h>
 #include <stdio.h>
 #include <string.h>
 
@@ -26,6 +27,9 @@
 #define VA_PBLOCK 0x010A1140u    /* player block flag (+0x220) */
 #define VA_ANIM 0x010A12D8u      /* player animation id (+0x3B8) */
 #define VA_FORWARD 0x010A1A00u   /* forward input per tick (float) */
+#define VA_YAW 0x010A0FA4u       /* player body yaw, radians (+0x84): the walk goes along it (0x52D710) */
+#define VA_FPCAM_YAW 0x01083514u /* first-person camera yaw, radians (0x4FFA80, 0x4FFDA0 look-at) */
+#define VA_CAMERA 0x00FD5AC0u    /* game camera matrix; row 2 (+0x20/+0x28) = forward x/z, +0x34 eye y */
 
 #define POLL_MS 2
 #define REPORT_EVENTS 2048
@@ -43,12 +47,17 @@ enum {
     F_PBLOCK,
     F_ANIM,
     F_HP,
+    F_SKEW,
+    F_LOOKAT,
+    F_ILOCK,
+    F_ISTEP,
     F_COUNT
 };
 
 static const char *const kFieldName[F_COUNT] = {
     "rate", "game state", "menu", "world", "scene", "player state", "player block", "player anim",
-    "player hp"};
+    "player hp", "walk vs view (deg, apartment)", "camera look-at",
+    "interaction lock", "interaction step"};
 
 typedef struct Sample {
     uint32_t tick;
@@ -56,6 +65,10 @@ typedef struct Sample {
     float hp_max;
     float pos[3];
     float forward;
+    float yaw;       /* player body yaw, radians */
+    float fpcam;     /* first-person camera yaw, radians */
+    float cam_x;     /* camera forward x/z */
+    float cam_z;
 } Sample;
 
 typedef struct Event {
@@ -71,6 +84,9 @@ typedef struct Second {
     unsigned ticks;
     double max_gap;  /* longest time between two ticks, seconds */
     float max_forward;
+    int moved;       /* a tick in this second changed x/z */
+    float move_x;    /* the last such step */
+    float move_z;
     Sample last;
 } Second;
 
@@ -110,6 +126,25 @@ static float as_float(uint32_t bits)
     return f;
 }
 
+/* Body yaw minus the camera's view heading, degrees in (-180, 180], rounded
+ * to 15 so a drift shows as one change. Apartment (world 1) only: elsewhere
+ * the cameras are fixed and the difference means nothing. */
+static int skew_bucket(const Sample *s)
+{
+    double d;
+    if ((int32_t)s->field[F_WORLD] != 1 || (s->cam_x == 0.0f && s->cam_z == 0.0f)) {
+        return 0;
+    }
+    d = (double)s->yaw - atan2((double)s->cam_x, (double)s->cam_z);
+    d = fmod(d, 6.283185307179586);
+    if (d > 3.141592653589793) {
+        d -= 6.283185307179586;
+    } else if (d <= -3.141592653589793) {
+        d += 6.283185307179586;
+    }
+    return (int)floor(d * 57.29577951308232 / 15.0 + 0.5) * 15;
+}
+
 static void read_sample(Sample *s)
 {
     s->tick = read_u32(VA_FRAME);
@@ -127,6 +162,14 @@ static void read_sample(Sample *s)
     s->pos[1] = as_float(read_u32(VA_POS + 4u));
     s->pos[2] = as_float(read_u32(VA_POS + 8u));
     s->forward = as_float(read_u32(VA_FORWARD));
+    s->yaw = as_float(read_u32(VA_YAW));
+    s->cam_x = as_float(read_u32(VA_CAMERA + 0x20u));
+    s->cam_z = as_float(read_u32(VA_CAMERA + 0x28u));
+    s->fpcam = as_float(read_u32(VA_FPCAM_YAW));
+    s->field[F_SKEW] = (uint32_t)(int32_t)skew_bucket(s);
+    s->field[F_LOOKAT] = read_u32(0x010834C0u);  /* 1 while 0x4FFDA0 turns the view to a target */
+    s->field[F_ILOCK] = read_u32(0x010835D8u);   /* interaction input lock (0x501320) */
+    s->field[F_ISTEP] = read_u32(0x010835DCu);   /* interaction state 0..4 (0x501320) */
 }
 
 static void push_event(double t, uint32_t tick, int field, uint32_t old_value, uint32_t new_value)
@@ -158,6 +201,23 @@ static void line(FILE *f, const char *fmt, ...)
     fputs("\r\n", f);
 }
 
+/* Degrees in (-180, 180] of a direction in the x/z plane, atan2(x, z). */
+static double heading_deg(double x, double z)
+{
+    return atan2(x, z) * 57.29577951308232;
+}
+
+static double wrap_deg(double d)
+{
+    while (d > 180.0) {
+        d -= 360.0;
+    }
+    while (d <= -180.0) {
+        d += 360.0;
+    }
+    return d;
+}
+
 static void write_sample(FILE *f, const char *label, const Sample *s)
 {
     line(f, "%sworld %ld scene %ld, game state %ld, menu %ld, rate %ld Hz, tick %lu", label,
@@ -169,6 +229,10 @@ static void write_sample(FILE *f, const char *label, const Sample *s)
          (long)(int32_t)s->field[F_PSTATE], (long)(int32_t)s->field[F_PBLOCK],
          (long)(int32_t)s->field[F_ANIM], (double)s->forward, (double)s->pos[0],
          (double)s->pos[1], (double)s->pos[2]);
+    line(f, "%*sfacing: body yaw %.1f deg (%.4f rad), view %.1f deg (%.3f, %.3f), first-person camera yaw %.1f deg",
+         (int)strlen(label), "", wrap_deg((double)s->yaw * 57.29577951308232), (double)s->yaw,
+         heading_deg(s->cam_x, s->cam_z), (double)s->cam_x, (double)s->cam_z,
+         wrap_deg((double)s->fpcam * 57.29577951308232));
 }
 
 static void copy_log(FILE *f)
@@ -246,16 +310,23 @@ static void write_report(double t, const Sample *now)
         const Second *s = &g_seconds[i % SECOND_MAX];
         const Sample *l = &s->last;
         double age = t - (double)s->index;
+        char moved[32] = "";
+        if (s->moved) {
+            _snprintf_s(moved, sizeof(moved), _TRUNCATE, "move %4.0f",
+                        heading_deg(s->move_x, s->move_z));
+        }
         if (age > HISTORY_S + 1.0) {
             continue;
         }
         line(f, "  %3.0f s ago: %3u ticks gap %4.0f ms | %ld Hz w%ld s%ld gs%ld m%ld | hp %.1f st %ld "
-                "anim %ld fwd %.2f pos %.1f %.1f %.1f", age, s->ticks, s->max_gap * 1000.0,
+                "anim %ld fwd %.2f pos %.1f %.1f %.1f | body %4.0f view %4.0f fpcam %4.0f %s", age, s->ticks, s->max_gap * 1000.0,
              (long)(int32_t)l->field[F_FPS], (long)(int32_t)l->field[F_WORLD],
              (long)(int32_t)l->field[F_SCENE], (long)(int32_t)l->field[F_STATE0],
              (long)(int32_t)l->field[F_MENU], (double)as_float(l->field[F_HP]),
              (long)(int32_t)l->field[F_PSTATE], (long)(int32_t)l->field[F_ANIM],
-             (double)s->max_forward, (double)l->pos[0], (double)l->pos[1], (double)l->pos[2]);
+             (double)s->max_forward, (double)l->pos[0], (double)l->pos[1], (double)l->pos[2],
+             wrap_deg((double)l->yaw * 57.29577951308232), heading_deg(l->cam_x, l->cam_z),
+             wrap_deg((double)l->fpcam * 57.29577951308232), moved);
     }
     line(f, "");
 
@@ -302,6 +373,9 @@ static DWORD WINAPI report_thread(LPVOID parameter)
     int have = 0;
     double last_tick_t = 0.0;
     int was_down = 0;
+    uint32_t skew_shown = 0;     /* last reported walk-vs-view bucket */
+    uint32_t skew_seen = 0;      /* current bucket and since when */
+    double skew_since = 0.0;
     (void)parameter;
     while (!g_stop) {
         double t = now_s();
@@ -315,9 +389,18 @@ static DWORD WINAPI report_thread(LPVOID parameter)
             have = 1;
         }
         for (int i = 0; i < F_COUNT; ++i) {
-            if (s.field[i] != last.field[i]) {
+            if (i != F_SKEW && s.field[i] != last.field[i]) {
                 push_event(t, s.tick, i, last.field[i], s.field[i]);
             }
+        }
+        /* walk vs view: only a value that holds for 0.3 s, so a quick turn
+         * (the view one tick behind the body) does not flood the list */
+        if (s.field[F_SKEW] != skew_seen) {
+            skew_seen = s.field[F_SKEW];
+            skew_since = t;
+        } else if (skew_seen != skew_shown && t - skew_since >= 0.3) {
+            push_event(t, s.tick, F_SKEW, skew_shown, skew_seen);
+            skew_shown = skew_seen;
         }
         if (s.tick != last.tick) {
             long long index = (long long)t;
@@ -336,6 +419,15 @@ static DWORD WINAPI report_thread(LPVOID parameter)
             }
             if (forward > sec->max_forward) {
                 sec->max_forward = forward;
+            }
+            {
+                float dx = s.pos[0] - last.pos[0];
+                float dz = s.pos[2] - last.pos[2];
+                if (dx * dx + dz * dz > 0.01f && dx * dx + dz * dz < 10000.0f) {
+                    sec->moved = 1;
+                    sec->move_x = dx;
+                    sec->move_z = dz;
+                }
             }
             sec->last = s;
             last_tick_t = t;

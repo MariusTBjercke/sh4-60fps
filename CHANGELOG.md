@@ -4,8 +4,18 @@
 
 ### Fixed
 
+- `[input] mouse_look` no longer turns Henry while the game turns the view to something (a look-at,
+  such as after clicking the chest) or has locked the look. Turning the mouse then left the walk
+  direction and the view apart for good, and could leave the game waiting before the chest opened
+  (`docs/validation/10-look-lock-2026-12-01.md`).
 - `[tick] knock` (on in the shipped ini): the view jolt when you knock on the apartment window lasts
   33 ms at 60 Hz as at 30, instead of half as long (`docs/validation/10-knock-2026-12-01.md`).
+
+### Changed
+
+- The bug report shows Henry's body yaw (the direction a walk goes), the view heading and the
+  first-person camera yaw, and lists when the walk direction and the view drift apart in the
+  apartment ("walk vs view").
 
 ## [0.2.0] - 2026-12-01
 

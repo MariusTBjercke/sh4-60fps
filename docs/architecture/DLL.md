@@ -158,7 +158,7 @@ menus          = 0   ; 1 = switch to the stock 30 Hz simulation while the top-le
 clip_time      = 0   ; 1 = 22 player-action CALL 0x55AE60 (clip frame x 1/fps) -> DLL FLD 1/30 (pickup prompt) and the four fps-relative crouch hold frames -> 28; needs anim_fps = 60
 
 [input]
-mouse_look     = 0   ; 1 = first-person look 1:1 with the mouse (0x52DBD0 via a wrapper on CALL 0x52E0B0 at 0x52DBE1)
+mouse_look     = 0   ; 1 = first-person look 1:1 with the mouse (0x52DBD0 via a wrapper on CALL 0x52E0B0 at 0x52DBE1; silent during a look-at 0x010834C0 or the 0x52E0B0 input gate)
 mouse_sens_x   = 100 ; percent of 1/360 rad per count (10..1000)
 mouse_sens_y   = 100
 pan_invert_x   = 0   ; 1 = flip the pan on that axis (0 = the view follows the mouse)
@@ -258,6 +258,14 @@ main values. The key, with the game window focused, writes
 `sh4_60fps_report_<date>_<time>.txt` next to the DLL: the values now, the F7 state, both lists
 and the log so far (its last 256 KB), and beeps. The log is opened with `_SH_DENYWR` so the
 report, or Notepad, can read it while the game runs.
+
+Facing (after 0.2.0): the body yaw `player+0x84` (`0x010A0FA4`, the direction `0x52D710` walks
+along), the view heading (row 2 of the camera matrix `0xFD5AC0`), the first-person camera's own
+yaw `0x01083514` (set from the view by `0x4FFA80`, turned toward a target by the look-at
+`0x4FFDA0`) and the direction of the last step in each second. In the apartment (world 1) a
+"walk vs view" change is listed when body yaw minus view heading, rounded to 15°, holds a new
+value for 0.3 s. The camera look-at `0x010834C0`, the interaction lock `0x010835D8` and the
+interaction step `0x010835DC` (`0x501320`) are listed as changes too.
 
 ```
 tick: stock 30 Hz simulation (rate key) at frame 845: period=333333 fps=30 anim step=256, 8/8 sites switched

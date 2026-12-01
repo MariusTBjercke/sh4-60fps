@@ -187,9 +187,25 @@ static float operand_float(uint32_t operand_va)
 static uint32_t __cdecl fp_look_input(void)
 {
     uint32_t result = ((GameRetFn)(uintptr_t)0x0052E0B0u)();
-    int32_t dx = *(volatile int32_t *)(uintptr_t)VA_MOUSE_DX;
-    int32_t dy = *(volatile int32_t *)(uintptr_t)VA_MOUSE_DY;
+    int32_t dx, dy;
     float *look = (float *)(uintptr_t)VA_LOOK_INPUT;
+    /* The first-person camera follows the body only by per-tick deltas
+     * (0x500C10). While its look-at runs (0x010834C0 == 1, e.g. turning
+     * toward the chest after the click), the delta is the look-at's own
+     * 10 % step (0x4FFDA0 -> 0x52D560) and a mouse turn of the body is lost
+     * to the camera: walk and view stay apart afterwards. So the mouse stays
+     * silent then, and under 0x52E0B0's own input gate (the interaction lock
+     * 0x010835D8, set later in 0x501320 state 2)
+     * (docs/validation/10-look-lock-2026-12-01.md). */
+    if (*(volatile int32_t *)(uintptr_t)0x010834C0u == 1 ||
+        *(volatile int32_t *)(uintptr_t)0x010A1134u >= 100 ||
+        *(volatile int32_t *)(uintptr_t)0x00FD5BB0u != 0 ||
+        (*(volatile int32_t *)(uintptr_t)0x010835D8u != 0 &&
+         *(volatile int32_t *)(uintptr_t)0x013D7B18u == 0)) {
+        return result;
+    }
+    dx = *(volatile int32_t *)(uintptr_t)VA_MOUSE_DX;
+    dy = *(volatile int32_t *)(uintptr_t)VA_MOUSE_DY;
     if (dx != 0) {
         float kyaw = operand_float(0x0052DC73u);
         if (kyaw > 0.0f) {
