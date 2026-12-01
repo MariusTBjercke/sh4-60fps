@@ -52,7 +52,7 @@ kept locally in `docs/local/` (git-ignored).
 
 What 0.1.0 contains (each item has its evidence in `docs/validation/`):
 
-- **Proxy and patch engine** (items 02–04): chains to `d3d8_upstream.dll`, verifies 103 sites from
+- **Proxy and patch engine** (items 02–04): chains to `d3d8_upstream.dll`, verifies 105 sites from
   `data/sites.json` by bytes, logs every decision; per-frame telemetry (`[telemetry]`).
 - **True 60 Hz simulation, strategy A** (item 09, `docs/re/TICK-RATE.md`): scheduler 60 Hz,
   `dt = 1/60`, the animation timebase, the shared `1/30` untouched. Owner-verified: steady 60 Hz,
@@ -73,6 +73,10 @@ What 0.1.0 contains (each item has its evidence in `docs/validation/`):
 - **Bug report key** (0.2.0; `[keys] report`, F12 in the shipped ini): writes
   `sh4_60fps_report_<date>_<time>.txt` with world/scene (`0xFD5A90`/`0xFD5A94`), player values and
   tick timing over the last 60 s plus the log (`docs/validation/10-report-key-2026-12-01.md`).
+- **0.2.1** (owner-verified): `[tick] knock`, the window-knock jolt held `rate/30` ticks
+  (`docs/validation/10-knock-2026-12-01.md`); `[input] mouse_look` stays still during a camera
+  look-at (`0x010834C0`) and under the `0x52E0B0` input gate, which ends the skewed walk after the
+  chest (`docs/validation/10-look-lock-2026-12-01.md`); the report shows body yaw, view and drift.
 - **Interpolation prototype** (item 07, `[interp]`, off): D3D8 record/replay with a VS-constant
   blend. Superseded by strategy A for the release; kept for research
   (`docs/architecture/INTERPOLATION.md`).
@@ -172,7 +176,7 @@ Offsets below are virtual addresses in that build.
 ## Commands
 
 ```powershell
-python tools\verify-sites.py                  # 103/103 sites ok on the installed build
+python tools\verify-sites.py                  # 105/105 sites ok on the installed build
 python tools\verify-sites.py --search         # locate the same sites by signature
 python tools\verify-sites.py --json           # machine-readable, for scripts
 
