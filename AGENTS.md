@@ -52,7 +52,7 @@ kept locally in `docs/local/` (git-ignored).
 
 What 0.1.0 contains (each item has its evidence in `docs/validation/`):
 
-- **Proxy and patch engine** (items 02–04): chains to `d3d8_upstream.dll`, verifies 105 sites from
+- **Proxy and patch engine** (items 02–04): chains to `d3d8_upstream.dll`, verifies 124 sites from
   `data/sites.json` by bytes, logs every decision; per-frame telemetry (`[telemetry]`).
 - **True 60 Hz simulation, strategy A** (item 09, `docs/re/TICK-RATE.md`): scheduler 60 Hz,
   `dt = 1/60`, the animation timebase, the shared `1/30` untouched. Owner-verified: steady 60 Hz,
@@ -77,6 +77,15 @@ What 0.1.0 contains (each item has its evidence in `docs/validation/`):
   (`docs/validation/10-knock-2026-12-01.md`); `[input] mouse_look` stays still during a camera
   look-at (`0x010834C0`) and under the `0x52E0B0` input gate, which ends the skewed walk after the
   chest (`docs/validation/10-look-lock-2026-12-01.md`); the report shows body yaw, view and drift.
+- **0.3.0** (owner-verified, full playthrough from slot 1 to the subway toilet scene):
+  `[tick] anim_step`, every clip at its stock speed (loops started at 30 Hz ran 2×: the escalator,
+  the fans; `docs/validation/10-anim-step-2026-12-01.md`); `[tick] screen_fade`, cutscene fades
+  whose speed rounded to 0 at 60 (`docs/validation/10-screen-fade-2026-12-01.md`); the cutscene
+  motion player `0x560860`: `[tick] scene_jump` (no blend across a jump between two 30 Hz frames:
+  the escalator steps, camera cuts), `[tick] scene_speed` (frame step `30/rate` on every switch:
+  the crawl into the hole) and `[tick] scene_lock` (F7 ignored during a scene)
+  (`docs/validation/10-scene-*-2026-12-01.md`); developer `[keys] quicksave` and
+  `[debug] watch_file`.
 - **Interpolation prototype** (item 07, `[interp]`, off): D3D8 record/replay with a VS-constant
   blend. Superseded by strategy A for the release; kept for research
   (`docs/architecture/INTERPOLATION.md`).
@@ -176,7 +185,7 @@ Offsets below are virtual addresses in that build.
 ## Commands
 
 ```powershell
-python tools\verify-sites.py                  # 105/105 sites ok on the installed build
+python tools\verify-sites.py                  # 124/124 sites ok on the installed build
 python tools\verify-sites.py --search         # locate the same sites by signature
 python tools\verify-sites.py --json           # machine-readable, for scripts
 
