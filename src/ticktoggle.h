@@ -11,3 +11,6 @@
  * when it leaves. */
 void tick_toggle_start(const Sh4Site *sites, int count, int menus);
 void tick_toggle_stop(void);
+/* For the bug report: 0 when the switch is not running; otherwise 1, the F7
+ * choice (1 = 60 Hz) and whether a menu holds the stock 30 Hz. */
+int tick_toggle_status(int *user_fast, int *in_menu);

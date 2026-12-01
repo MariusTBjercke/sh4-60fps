@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.2.0] - 2026-12-01
+
+### Added
+
+- `[keys] report` (F12 in the shipped ini): writes `sh4_60fps_report_<date>_<time>.txt` next to
+  the game and beeps. The file holds the current world, scene, game state, rate and player values,
+  one line per second and every change of the main values over the last 60 seconds, and the log.
+
+### Changed
+
+- `sh4_60fps.log` can be read while the game runs.
+
 ## [0.1.0] - 2026-11-30
 
 First public release: Silent Hill 4: The Room (GOG, `SILENT HILL 4.exe` 1.0.0.1) with a real 60 Hz

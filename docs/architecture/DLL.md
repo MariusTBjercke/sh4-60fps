@@ -172,6 +172,7 @@ watch          = 0   ; [debug] watch/exec capture (dev inis use F6)
 redraw_cycle   = 0   ; [interp] redraw_targets mode (F8)
 blend_cycle    = 0   ; [interp] blend / replay / stock (F9)
 mark           = 0   ; [telemetry] marker row (F11)
+report         = 0   ; write a bug report file (F12 in the shipped ini; see "Bug report")
 
 [dev]
 skip_intro     = 0   ; 1 = dev: boot to the title menu (0x42CCF1) and no attract movie (0x52A8AB); any tick rate
@@ -246,6 +247,16 @@ the period `0x610DDC` (`qpf / fps`), the fps global `0x5D5248`, and the animatio
 `0x417DF0` derives (`0xED57D4` fps, `0xED57D8` 1/fps, `0xED57DC` 7680/fps). Limits: a clip that
 is already playing keeps its cached step (`work+0x38`) until its next clip or rate change, and a
 timer already armed in ticks keeps its old length.
+
+**Bug report (0.2.0, `src/report.c`).** With `[keys] report` set, a thread reads a few values
+every 2 ms (observe only): the tick counter, the rate, the game state, the in-game menu, world and
+scene (`docs/re/BINARY-MAP.md`, "World and scene"), and the player's HP, state, block flag,
+animation, forward input and position. It keeps one line per second for the last 60 s (ticks,
+the longest gap between two ticks, the values at the end of the second) and every change of the
+main values. The key, with the game window focused, writes
+`sh4_60fps_report_<date>_<time>.txt` next to the DLL: the values now, the F7 state, both lists
+and the log so far (its last 256 KB), and beeps. The log is opened with `_SH_DENYWR` so the
+report, or Notepad, can read it while the game runs.
 
 ```
 tick: stock 30 Hz simulation (rate key) at frame 845: period=333333 fps=30 anim step=256, 8/8 sites switched

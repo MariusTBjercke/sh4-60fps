@@ -3,6 +3,7 @@
 #include "paths.h"
 #include "sh4.h"
 
+#include <share.h>
 #include <stdarg.h>
 #include <stdio.h>
 #include <string.h>
@@ -42,8 +43,9 @@ int log_open(const wchar_t *dir)
     if (!sh4_path_join(path, dir, SH4_LOG_NAME)) {
         return 0;
     }
-    if (_wfopen_s(&g_file, path, L"w") != 0) {
-        g_file = NULL;
+    /* Others may read it while the game runs (Notepad, the bug report key). */
+    g_file = _wfsopen(path, L"w", _SH_DENYWR);
+    if (g_file == NULL) {
         return 0;
     }
     return 1;

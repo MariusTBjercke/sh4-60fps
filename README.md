@@ -32,7 +32,19 @@ contains `sh4_60fps.ini`, so keep a copy first if you changed it.
 - **Mouse:** in first person the view follows the mouse 1:1. In third person, hold **left Alt** and
   move the mouse to pan the camera, as the right stick does on a gamepad.
 - Menus run at 30 Hz on purpose: several of them count time in frames.
-- `sh4_60fps.log` next to the game lists what was applied. Include it when you report a problem.
+- **F12** writes a bug report file, `sh4_60fps_report_<date>_<time>.txt`, next to the game and
+  beeps. It holds what the game and Henry were doing over the last 60 seconds and the log.
+- `sh4_60fps.log` next to the game lists what was applied.
+
+## Reporting a problem
+
+When something looks or feels wrong at 60 Hz:
+
+1. Press **F12** right away, while it is happening or just after.
+2. Press **F7** and see whether it also happens at 30 Hz. If it does, it is most likely the game.
+3. Open an [issue](https://github.com/MariusTBjercke/sh4-60fps/issues) that says what happened and
+   where, and attach the report file. A save from just before it helps most: with it the problem
+   can be replayed and traced.
 
 ## Settings
 
@@ -46,7 +58,7 @@ set on. A missing key is off, so each fix can be turned off on its own.
 | `[fixes]` | `window_look`: the crash on the second look out of the apartment window |
 | `[tick]` | one key per tick-counted thing kept at its stock speed: fades, effects, footsteps, head bob, dialogue pauses, HUD blinks, turning, walking with the weapon ready, action animations, title menu, the street outside, the peephole, look speed, `menus` at 30 Hz |
 | `[input]` | `mouse_look`, `mouse_sens_x/y`, `pan_key`, `pan_invert_x/y`, `pan_range_x/y`, `pan_level` |
-| `[keys]` | `rate_toggle` (F7); F1..F24 or a virtual-key code, 0 = off |
+| `[keys]` | `rate_toggle` (F7), `report` (F12); F1..F24 or a virtual-key code, 0 = off |
 | `[dev]` | `skip_intro`: skip the logo screens and the intro movie |
 
 The developer sections (`[debug]`, `[interp]`, `[telemetry]`, more `[keys]`) are listed in

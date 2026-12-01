@@ -497,6 +497,18 @@ phases 1–3 (`0x4EFA30` → `0x50DB10`, `0x5278C0`, `0x4CD060`), normal play is
 
 Used by `[tick] menus` (0.9.20; `docs/validation/09-menus-2026-11-29.md`).
 
+### World and scene (2026-12-01, code-level)
+
+| VA | Kind | Meaning | Evidence |
+|---|---|---|---|
+| `0x00FD5A90` | int | Current world, 1..12 (0 at the title). Copied from the next-world request `0x00FD5AA0` at `0x4FA52B`/`0x4FA56F` | `0x46F520` returns it; `0x4F7110` clamps it to 1..12 and indexes the per-world table `0x62CCC0`; `0x4F0AC0` runs the per-world callback `0x62CDC4[world]` |
+| `0x00FD5A94` | int | Scene within the world. Copied from the request `0x00FD5AA4` in `0x4F0A50` | `0x4F0AC0` passes it to the scene loader `0x52CA00`, which indexes `0x010A0A78[scene]` ("Can't find scene data. (%d)") |
+
+Which number is which place is not mapped. The bug report key (`src/report.c`) records both, with
+the player values from `docs/re/TICK-RATE.md` §5.2 and the stance trace
+(`docs/validation/09-stance-2026-11-30.md`); position is `0x010A0F60/64/68`
+(`docs/re/FIRST-PERSON.md`).
+
 ## Not proven
 
 * What value `0x6E7DAC` receives at init (written from EBP at `0x403108`; no other writer) and

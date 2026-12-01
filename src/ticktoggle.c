@@ -719,3 +719,10 @@ void tick_toggle_stop(void)
                  g_menu_switches, g_fast ? "60 Hz" : "30 Hz");
     }
 }
+
+int tick_toggle_status(int *user_fast, int *in_menu)
+{
+    *user_fast = g_user_fast;
+    *in_menu = g_in_menu;
+    return g_thread != NULL;
+}

@@ -11,6 +11,7 @@ enum {
     SH4_KEY_REDRAW, /* redraw_cycle: [interp] redraw_targets mode (off by default; F8) */
     SH4_KEY_BLEND,  /* blend_cycle: [interp] replay/blend mode (off by default; F9) */
     SH4_KEY_MARK,   /* mark: [telemetry] marker row (off by default; F11) */
+    SH4_KEY_REPORT, /* report: write a bug report file (off by default; F12 in the shipped ini) */
     SH4_KEY_COUNT
 };
 

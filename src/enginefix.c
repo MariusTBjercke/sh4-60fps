@@ -7,6 +7,7 @@
 #include "log.h"
 #include "patch.h"
 #include "paths.h"
+#include "report.h"
 #include "sh4.h"
 #include "sites.h"
 #include "telemetry.h"
@@ -320,8 +321,9 @@ static void on_process_attach(HINSTANCE instance)
 
     log_line(0, "ini: core.enabled=%d core.log=%d", config.core_enabled, config.core_log);
     log_line(0, "ini: keys rate_toggle=0x%02X watch=0x%02X redraw_cycle=0x%02X blend_cycle=0x%02X "
-                "mark=0x%02X", config.keys[SH4_KEY_RATE], config.keys[SH4_KEY_WATCH],
-             config.keys[SH4_KEY_REDRAW], config.keys[SH4_KEY_BLEND], config.keys[SH4_KEY_MARK]);
+                "mark=0x%02X report=0x%02X", config.keys[SH4_KEY_RATE], config.keys[SH4_KEY_WATCH],
+             config.keys[SH4_KEY_REDRAW], config.keys[SH4_KEY_BLEND], config.keys[SH4_KEY_MARK],
+             config.keys[SH4_KEY_REPORT]);
     log_line(0, "ini: time.present_fps=%d fps_global=%d legacy_130=%d anim_fps=%d match_dt=%d "
                 "experimental=%d", config.present_fps, config.fps_global, config.legacy_130,
              config.anim_fps, config.match_dt, config.experimental);
@@ -392,6 +394,7 @@ static void on_process_attach(HINSTANCE instance)
         dlg_probe_start();
     }
     trace_start(config.debug_trace);
+    report_start(dir);
     if (config.debug_entities) {
         entity_probe_start();
     }
@@ -408,6 +411,7 @@ static void on_process_detach(int process_terminating)
     watch_stop();
     dlg_probe_stop();
     trace_stop();
+    report_stop();
     entity_probe_stop();
     patch_restore();
     if (process_terminating) {

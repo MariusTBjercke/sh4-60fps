@@ -24,7 +24,15 @@ Settings:  sh4_60fps.ini, with a comment for every key. Each fix can be turned
 In game:   F7 switches between 60 Hz and the stock 30 Hz.
 Mouse:     the first-person look follows the mouse 1:1 (mouse_sens_x/y).
            Hold left Alt and move the mouse to pan the third-person camera.
-Log:       sh4_60fps.log says what was applied. Include it in a bug report.
+           F12 writes a bug report file, sh4_60fps_report_<date>_<time>.txt,
+           and beeps: what the game and Henry did over the last 60 seconds,
+           and the log.
+Log:       sh4_60fps.log says what was applied.
+
+Bug reports: press F12 when something looks wrong, check with F7 whether it
+also happens at 30 Hz, then open an issue on GitHub
+(https://github.com/MariusTBjercke/sh4-60fps/issues) with the report file,
+what happened and where. A save from just before it helps most.
 
 Known issues (60 Hz):
 - The game draws its random numbers per tick, so random events can roll

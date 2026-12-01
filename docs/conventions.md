@@ -59,7 +59,7 @@ next version number; bump it once per release, not per build.
 Nothing is released until the owner has played the build. A release:
 
 1. `powershell -ExecutionPolicy Bypass -File tools\check-repo.ps1` passes and
-   `python toolserify-sites.py` is all ok on the installed build.
+   `python tools\verify-sites.py` is all ok on the installed build.
 2. `powershell -ExecutionPolicy Bypass -File tools\package-release.ps1` builds
    `dist\sh4-60fps-<version>.zip` (it refuses when the versions disagree).
 3. Commit, tag `v<version>`, push, and `gh release create v<version> <zip>` with the install and
