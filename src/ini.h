@@ -52,6 +52,7 @@ typedef struct Sh4Config {
     int tick_dog_attack;  /* 1 = the dogs' per-tick attack/evade rolls (rand() % 30/10/15/45 at 0x48FE31, 0x48DE3A, 0x48DEA3, 0x48DEE0) use a divisor x rate/30 */
     int tick_flame;       /* 1 = candle and scene flame/glow frames (CALL 0x545A50 at 0x53FCEB, CALL 0x5461D0 at 0x508399) step 30/rate times per tick */
     int tick_ghost_attack; /* 1 = the world 2 ghosts' per-tick rolls (CALL 0x4215D0 at 0x4AD983, 0x4AE744, 0x4B02A4, 0x4B08CF, 0x4B0AEF, 0x4B252A) keep their chance per second */
+    int tick_voice_sync;  /* 1 = the voice play position for synced subtitles (CALL 0x40D390 at 0x40BB9A, ticks x 100/30) is scaled by 30/rate */
     int tick_dog_motion;  /* 1 = the dog mover 0x48CF30 moves its table distance x 30 / the current rate per tick (0x48CFC2, 0x48D21E) */
     int tick_scene_speed; /* 1 = the cutscene motion player steps 30 / the current rate frames per tick (0x560A6E) */
     int tick_scene_jump; /* 1 = the scene motion stream does not blend across a jump between two 30 Hz frames (0x5604DC, 0x5605FC) */

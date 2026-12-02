@@ -2647,6 +2647,25 @@
       "confidence": "verified",
       "evidence": "docs/validation/11-ghost-attack-2026-12-02.md",
       "note": "World 2 ghost (update 0x4B2C30, state table 0x616FB0). state handler 0x4B23A0 sub 1: rand < 0.001 per tick -> wait 1..6 s (0x483F40). 0x4215D0 is rand()/RAND_MAX in [0, 1). A roll made every tick comes up twice as often per second at 60 Hz; the wrapper scales the value by rate/30 so p becomes p x 30/rate per tick, the stock chance per second."
+    },
+    {
+      "id": "tick-voice-position-call",
+      "title": "Sound play position for synced subtitles: CALL 0x40D390 at 0x40BB9A to a DLL wrapper that returns the position x 30/rate",
+      "section": ".text",
+      "rva": "0xBB9B",
+      "va": "0x40BB9B",
+      "file_offset": "0xAD9B",
+      "width": 4,
+      "original": "F1 17 00 00",
+      "patched": "00 00 00 00",
+      "dll_operand": "voice_position_call",
+      "kind": "call",
+      "knob": "tick_voice_sync",
+      "signature": "8F 6E 00 E8 ?? ?? ?? ?? C3 A1 D8 18 60 00 85 C0 75",
+      "signature_offset": 4,
+      "confidence": "verified",
+      "evidence": "docs/validation/11-voice-sync-2026-12-02.md",
+      "note": "0x40D390 (thiscall, this = 0x6E8FD8, arg = voice) returns a voice's play position in 1/100 s as counter x 100 / 30, where the counter (0x7E21A8 / 0x7DC538 per voice) counts game ticks. Its only reader is the line sync 0x4D9D70 (0x4D9DA3 -> 0x56C2D0 -> 0x5698A0 -> 0x40BB90), which seeks the subtitle table (0x4D2040: index and 0xFD1A9A = fps x the remaining seconds) to the voice position. At 60 Hz the position ran twice as fast: the apartment radio's lines advanced 2 ticks per tick from the second line on and the broadcast was stopped early."
     }
   ]
 }

@@ -13,6 +13,11 @@
 - Developer quick save (`[keys] quicksave`): failed with "the save writer faulted" after the
   game's own save/load screen had closed, because the writer's work buffer `0x0107CD68` only
   exists while that screen is open. The DLL now lends it a buffer for the call.
+- `[tick] voice_sync` (on in the shipped ini; new site `tick-voice-position-call`;
+  `docs/validation/11-voice-sync-2026-12-02.md`): the subtitles of the radio in the
+  apartment ran twice as fast at 60 Hz and the broadcast was cut off early. The game follows the
+  voice with a play position counted in frames (`0x40D390`, frames × 100 / 30); that position
+  is now scaled by `30 / rate`.
 
 ## [0.5.0] - 2026-12-02
 

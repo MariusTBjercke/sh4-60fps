@@ -165,6 +165,23 @@ static int flame_hold(void)
            ((unsigned long long)(frame - 1u) * 30u / (unsigned)rate);
 }
 
+/* [tick] voice_sync: 0x40D390 (thiscall, one stack argument, RET 4) returns
+ * a voice's play position in 1/100 s as a tick counter x 100 / 30. Its only
+ * reader is the subtitle sync 0x4D9D70, which seeks the line table to it, so
+ * at 60 Hz the lines (the apartment radio) ran twice as fast and the
+ * broadcast was stopped early. __fastcall takes ECX and EDX and clears its
+ * stack argument, which matches the thiscall convention here (EDX unused). */
+typedef int(__fastcall *Sh4VoicePositionFn)(void *self, int edx, int voice);
+static int __fastcall voice_position(void *self, int edx, int voice)
+{
+    int32_t rate = *(volatile int32_t *)(uintptr_t)0x005D5248u;
+    int position = ((Sh4VoicePositionFn)(uintptr_t)0x0040D390u)(self, edx, voice);
+    if (rate > 30) {
+        position = (int)((long long)position * 30 / rate);
+    }
+    return position;
+}
+
 /* [tick] ghost_attack: the world 2 ghosts (update 0x4B2C30) make six rolls
  * with 0x4215D0 (rand() / RAND_MAX) every tick, "rand < p". At 60 Hz they
  * come up twice as often per second. The wrapper returns the value scaled by
@@ -939,6 +956,11 @@ void patch_bind_operands(Sh4Site *sites, int count, int rate)
             imm = (uint32_t)((uintptr_t)&flame_candle_next - next);
             break;
         }
+        case SH4_OPERAND_VOICE_POSITION_CALL: {
+            uintptr_t next = image_base() + site->rva + 4u;
+            imm = (uint32_t)((uintptr_t)&voice_position - next);
+            break;
+        }
         case SH4_OPERAND_GHOST_ROLL_CALL: {
             uintptr_t next = image_base() + site->rva + 4u;
             imm = (uint32_t)((uintptr_t)&ghost_roll - next);
@@ -1149,6 +1171,8 @@ static const char *knob_name(int knob)
         return "tick_flame";
     case SH4_KNOB_TICK_GHOST_ATTACK:
         return "tick_ghost_attack";
+    case SH4_KNOB_TICK_VOICE_SYNC:
+        return "tick_voice_sync";
     default:
         return "none";
     }

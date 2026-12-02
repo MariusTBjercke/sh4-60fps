@@ -601,6 +601,15 @@ the player values from `docs/re/TICK-RATE.md` §5.2 and the stance trace
 | `0x539156`–`0x5391C4` | code | Life drain in the player tick `0x539030`: `0x010A1E90` += 1/fps (`0x55AE60`); at 5.0 s it resets and calls `0x52D0B0` with fps × the per-tick drain × 5 (capped at 50). Seconds-based: owner's report shows drops 5 s apart at both rates | disassembly; report 2026-12-02 16:08:57 |
 | `0x52D1D0`, `0x52D290` | functions | Heal by an amount / by an item (capped at `0x010A0F4C`) | decompiled |
 
+### Voice-synced subtitles: the apartment radio (2026-12-02, `[tick] voice_sync`)
+
+| Address | Kind | Meaning | Evidence |
+|---|---|---|---|
+| `0x4D1F60` → `0x4D1E70` | function | Line stepper, once per tick from `0x4EF66A`: table `[0xFD1A94]` of `{short bank, short id, float seconds}` (radio table at file `0x21935C`: bank 4, ids `0x174`… with 5.75/5.0/4.5/3.5/4.0 s), index `0xFD1A98`, counter `0xFD1A9A` += 1; shows the line with `0x50B2A0(bank, id)` every tick and steps when the counter reaches `fps × seconds` | disassembly; `trace:` 2026-12-02 17:07 |
+| `0x4D9D70` | function | Voice sync: reads the voice position with `0x56C2D0` (1/100 s) and seeks the table with `0x4D2040` (index, counter = `fps ×` the remaining seconds) | disassembly |
+| `0x40D390` | function | thiscall (`this = 0x6E8FD8`, arg voice): play position in 1/100 s = `count × 100 / 30` (`0x88888889` magic), the count per voice at `0x7E21A8` / `0x7DC538` counting game ticks. Only reader: `0x4D9D70` via `0x56C2D0` → `0x5698A0` → `0x40BB90` (`CALL` at `0x40BB9A`). At 60 Hz the counter went +2 per tick from the second line and the broadcast stopped early. Site `tick-voice-position-call` | trace, disassembly |
+| `0x54F3B0` | function | Another apartment entity (counter `0x010A5840`, lines `0x196`–`0x19A` at `fps × 1/5/9` s); fps-correct; not the radio broadcast (its counter did not move during one) | decompiled; trace |
+
 ## Not proven
 
 * What value `0x6E7DAC` receives at init (written from EBP at `0x403108`; no other writer) and
