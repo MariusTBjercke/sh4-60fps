@@ -57,7 +57,7 @@ set on. A missing key is off, so each fix can be turned off on its own.
 | `[core]` | `enabled = 0` loads and logs only; `log` sets the detail |
 | `[time]` | `present_fps`, `fps_global`, `anim_fps`, `experimental`: 60 for the 60 Hz simulation, `present_fps = 30` for the stock game |
 | `[fixes]` | `window_look`: the crash on the second look out of the apartment window; `candle`: the crash when a Holy Candle is set down |
-| `[tick]` | one key per tick-counted thing kept at its stock speed: fades, effects, footsteps, head bob, dialogue pauses, HUD blinks, turning, walking with the weapon ready, action animations, title menu, the street outside, the window knock, the peephole, look speed, cutscenes, the dogs' movement and attacks, the ghosts' decisions, candle flames, the radio's subtitles, `menus` at 30 Hz |
+| `[tick]` | one key per tick-counted thing kept at its stock speed: fades, effects, footsteps, head bob, dialogue pauses, HUD blinks, turning, walking with the weapon ready, action animations, title menu, the street outside, the window knock, the peephole, look speed, cutscenes, the dogs' movement and attacks, the ghosts' and the wall enemies' decisions, candle flames, the radio's subtitles, `menus` at 30 Hz |
 | `[osd]` | `rate`: the on-screen message after F7 |
 | `[input]` | `mouse_look`, `mouse_sens_x/y`, `pan_key`, `pan_invert_x/y`, `pan_range_x/y`, `pan_level` |
 | `[keys]` | `rate_toggle` (F7), `report` (F12); F1..F24 or a virtual-key code, 0 = off |
@@ -69,7 +69,7 @@ The developer sections (`[debug]`, `[interp]`, `[telemetry]`, more `[keys]`) are
 ## Known issues
 
 - The game draws random numbers per tick, so at 60 Hz random events can roll twice as often (the
-  dogs' and the ghosts' rolls are fixed; other enemies are not checked yet).
+  dogs', the ghosts' and the wall enemies' rolls are fixed; other enemies are not checked yet).
 - Loading videos and a few tick-counted effects are not adjusted yet
   ([docs/re/TICK-RATE.md](docs/re/TICK-RATE.md) §5.1).
 - A gamepad should behave as in the stock game. It has had less testing than mouse and keyboard.
