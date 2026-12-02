@@ -37,7 +37,7 @@ what happened and where. A save from just before it helps most.
 
 Known issues (60 Hz):
 - The game draws its random numbers per tick, so random events can roll
-  twice as often (fixed for the dogs, other enemies not checked yet). The sequence while looking out of the apartment window
+  twice as often (fixed for the dogs and ghosts, other enemies not checked yet). The sequence while looking out of the apartment window
   still counts ticks and may run fast.
 - Loading videos and a few tick-counted effects are not adjusted yet.
 - Menus run at 30 Hz on purpose (several count time in ticks).

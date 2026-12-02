@@ -52,7 +52,7 @@ kept locally in `docs/local/` (git-ignored).
 
 What 0.1.0 contains (each item has its evidence in `docs/validation/`):
 
-- **Proxy and patch engine** (items 02–04): chains to `d3d8_upstream.dll`, verifies 134 sites from
+- **Proxy and patch engine** (items 02–04): chains to `d3d8_upstream.dll`, verifies 141 sites from
   `data/sites.json` by bytes, logs every decision; per-frame telemetry (`[telemetry]`).
 - **True 60 Hz simulation, strategy A** (item 09, `docs/re/TICK-RATE.md`): scheduler 60 Hz,
   `dt = 1/60`, the animation timebase, the shared `1/30` untouched. Owner-verified: steady 60 Hz,
@@ -98,6 +98,12 @@ What 0.1.0 contains (each item has its evidence in `docs/validation/`):
   `[tick] flame`, the candle and scene flame frames step 30 times a second (`0x53FCEB`,
   `0x508399`; `docs/validation/11-flame-2026-12-02.md`); developer `[osd] quicksave` and
   `[dev] quicksave_label` (`docs/validation/11-quicksave-osd-2026-12-02.md`).
+- **0.5.1** (owner-verified): `[tick] ghost_attack`, the world 2 ghosts' six per-tick rolls
+  `0x4215D0() < p` scaled by rate/30 (`docs/validation/11-ghost-attack-2026-12-02.md`);
+  `[tick] voice_sync`, the apartment radio's subtitles follow the voice position `0x40D390`
+  (ticks × 100/30) scaled by 30/rate (`CALL` at `0x40BB9A`;
+  `docs/validation/11-voice-sync-2026-12-02.md`); the developer quick save lends the writer a work
+  buffer when `0x0107CD68` is NULL.
 - **Interpolation prototype** (item 07, `[interp]`, off): D3D8 record/replay with a VS-constant
   blend. Superseded by strategy A for the release; kept for research
   (`docs/architecture/INTERPOLATION.md`).
@@ -197,7 +203,7 @@ Offsets below are virtual addresses in that build.
 ## Commands
 
 ```powershell
-python tools\verify-sites.py                  # 134/134 sites ok on the installed build
+python tools\verify-sites.py                  # 141/141 sites ok on the installed build
 python tools\verify-sites.py --search         # locate the same sites by signature
 python tools\verify-sites.py --json           # machine-readable, for scripts
 
