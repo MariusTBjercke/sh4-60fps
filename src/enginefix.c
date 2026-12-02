@@ -5,6 +5,7 @@
 #include "ini.h"
 #include "interp.h"
 #include "log.h"
+#include "osd.h"
 #include "patch.h"
 #include "quicksave.h"
 #include "paths.h"
@@ -407,6 +408,8 @@ static void on_process_attach(HINSTANCE instance)
     if (knobs.present || knobs.fps_global) {
         clock_probe_start(effective_fps);
     }
+    log_line(0, "ini: osd.rate=%d", config.osd_rate);
+    osd_configure(config.osd_rate);
     if (knobs.present && knobs.fps_global && summary.verify_failed == 0 && summary.blocked == 0 &&
         summary.write_failed == 0) {
         tick_toggle_start(g_sites, SH4_SITE_COUNT, config.tick_menus, config.tick_scene_lock);

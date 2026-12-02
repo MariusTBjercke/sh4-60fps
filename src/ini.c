@@ -149,6 +149,7 @@ void ini_defaults(Sh4Config *config)
     config->input_pan_invert_y = 0;
     config->tick_menus = 0;
     config->tick_scene_lock = 0;
+    config->osd_rate = 0;
     config->dev_skip_intro = 0;
     config->dev_quicksave_slot = 0;
     config->interp_camera = 0;
@@ -322,6 +323,11 @@ static void apply_key(Sh4Config *config, const char *section, const char *key,
         }
         if (_stricmp(key, "menus") == 0) {
             set_int(&config->tick_menus, value, 0, 1, section, key, line);
+            return;
+        }
+    } else if (_stricmp(section, "osd") == 0) {
+        if (_stricmp(key, "rate") == 0) {
+            set_int(&config->osd_rate, value, 0, 1, section, key, line);
             return;
         }
     } else if (_stricmp(section, "input") == 0) {

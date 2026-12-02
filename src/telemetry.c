@@ -5,6 +5,7 @@
 #include "interp.h"
 #include "ini.h"
 #include "log.h"
+#include "osd.h"
 #include "paths.h"
 #include "quicksave.h"
 #include "replay.h"
@@ -305,6 +306,7 @@ static void wrap_device(void *device)
 
     memcpy(g_device_vtable, original, sizeof(g_device_vtable));
     census_install(g_device_vtable, original);
+    osd_install(original);
     g_original_present = (Sh4PresentFn)original[SH4_D3DDEVICE_PRESENT];
     g_original_begin_scene = (Sh4BeginSceneFn)original[SH4_D3DDEVICE_BEGIN_SCENE];
     g_device_vtable[SH4_D3DDEVICE_PRESENT] = (void *)hook_present;
@@ -349,6 +351,7 @@ static HRESULT WINAPI hook_present(void *self, const RECT *source, const RECT *d
     float shown;
 
     shown = replay_before_present(self);
+    osd_draw(self);
     QueryPerformanceCounter(&before);
     result = g_original_present(self, source, dest, dest_window, dirty_region);
     QueryPerformanceCounter(&after);
@@ -398,7 +401,7 @@ void telemetry_configure(const Sh4Config *config, const wchar_t *dll_dir,
     if (!g_config.telemetry_csv && !census_enabled()) {
         g_enabled = 0;
         g_hook_enabled = ((g_config.interp_camera && g_config.core_enabled) || replay_enabled() ||
-                          quicksave_enabled())
+                          quicksave_enabled() || osd_enabled())
                              ? 1
                              : 0;
         return;

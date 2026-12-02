@@ -1,5 +1,15 @@
 # Changelog
 
+## [Unreleased]
+
+### Added
+
+- `[osd] rate` (on in the shipped ini; `docs/validation/11-osd-rate-2026-12-02.md`): after the rate key (F7) a short line in the
+  top-right corner shows the new rate, "60 Hz" or "30 Hz", for about 2 seconds. When
+  `[tick] scene_lock` ignores the key during a cutscene it says "60/30 Hz switch blocked during
+  cutscene"; inside a menu it says "60 Hz after the menu" (or 30). Drawn by the DLL's `Present`
+  hook in its own scene and state block, so the game's picture and render state are untouched.
+
 ## [0.3.0] - 2026-12-01
 
 ### Fixed

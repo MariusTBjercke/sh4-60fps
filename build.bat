@@ -50,7 +50,7 @@ cl /nologo /LD /O2 /GS /W4 /MT /Fo:build\ /Fd:build\sh4_60fps.pdb ^
    /Fe:build\sh4_60fps.dll ^
    src\enginefix.c src\log.c src\ini.c src\patch.c src\hash.c src\chain.c src\proxy.c ^
    src\paths.c src\clock.c src\telemetry.c src\interp.c src\census.c src\replay.c ^
-   src\ticktoggle.c src\watch.c src\dlgprobe.c src\report.c src\quicksave.c ^
+   src\ticktoggle.c src\watch.c src\dlgprobe.c src\report.c src\quicksave.c src\osd.c ^
    /link /DEF:src\d3d8.def /MACHINE:X86 /Brepro build\version.res bcrypt.lib user32.lib
 if errorlevel 1 goto :fail
 echo build: build\sh4_60fps.dll

@@ -2,6 +2,7 @@
 
 #include "ini.h"
 #include "log.h"
+#include "osd.h"
 #include "patch.h"
 
 #include <string.h>
@@ -555,7 +556,7 @@ static int game_focused(void)
     return pid == GetCurrentProcessId();
 }
 
-static void set_rate(int fast, const char *why)
+static int set_rate(int fast, const char *why)
 {
     int fps = fast ? 60 : 30;
     unsigned long long qpf = *(volatile unsigned long long *)(uintptr_t)VA_QPF;
@@ -567,7 +568,7 @@ static void set_rate(int fast, const char *why)
 
     if (!qpc_ok || qpf == 0) {
         log_warn("tick: rate switch (%s) ignored, the loop does not use QPC (qpc_ok=%u)", why, qpc_ok);
-        return;
+        return 0;
     }
     for (int i = 0; i < g_count; ++i) {
         if (switchable(&g_sites[i])) {
@@ -590,6 +591,7 @@ static void set_rate(int fast, const char *why)
              fast ? "60 Hz simulation" : "stock 30 Hz simulation", why,
              *(volatile uint32_t *)(uintptr_t)VA_FRAME,
              *(volatile uint32_t *)(uintptr_t)VA_PERIOD, fps, 7680 / fps, sites_ok, sites_total);
+    return 1;
 }
 
 /* Menus count time in ticks (fades of 8 per tick, the page slide, pulses), so
@@ -725,12 +727,17 @@ static DWORD WINAPI toggle_thread(LPVOID parameter)
         }
         if (down && !was_down && game_focused() && g_scene_lock && g_in_scene) {
             log_line(0, "tick: rate key ignored during a cutscene (press it again afterwards)");
+            osd_show("60/30 Hz switch blocked during cutscene", 1);
         } else if (down && !was_down && game_focused()) {
             g_user_fast = !g_user_fast;
             if (g_in_menu) {
                 log_line(0, "tick: rate key -> %s after the menu", g_user_fast ? "60 Hz" : "30 Hz");
+                osd_show(g_user_fast ? "60 Hz after the menu" : "30 Hz after the menu", 0);
+            } else if (set_rate(g_user_fast, "rate key")) {
+                osd_show(g_user_fast ? "60 Hz" : "30 Hz", 0);
             } else {
-                set_rate(g_user_fast, "rate key");
+                g_user_fast = g_fast; /* nothing changed */
+                osd_show("60/30 Hz switch failed (see sh4_60fps.log)", 1);
             }
         }
         was_down = down;

@@ -181,6 +181,9 @@ mark           = 0   ; [telemetry] marker row (F11)
 report         = 0   ; write a bug report file (F12 in the shipped ini; see "Bug report")
 quicksave      = 0   ; dev: save anywhere into [dev] quicksave_slot, free play only (see "Quick save")
 
+[osd]
+rate           = 0   ; 1 = after the rate key, a line in the top-right corner for ~2 s: "60 Hz" / "30 Hz", "60/30 Hz switch blocked during cutscene" (scene_lock, amber), "60 Hz after the menu"; see "On-screen message"
+
 [dev]
 skip_intro     = 0   ; 1 = dev: boot to the title menu (0x42CCF1) and no attract movie (0x52A8AB); any tick rate
 quicksave_slot = 0   ; 1..30: the save slot [keys] quicksave writes (overwrites it); 0 = off
@@ -289,6 +292,31 @@ game state 6, no in-game menu (`0x0107BF54`, `0x0107BF58`), no look-at, no inter
 player state < 100, no event lock `0xFD5BB0`. It beeps OK when written and an error beep when
 refused or failed, and logs why. The slot is loaded from the title screen as usual
 (`docs/validation/10-quicksave-2026-12-01.md`).
+
+**On-screen message (after 0.3.0, `src/osd.c`).** With `[osd] rate = 1` the rate key shows a
+short line in the top-right corner for 2 s (the last 0.4 s fades out): the new rate ("60 Hz",
+"30 Hz"), "60 Hz after the menu" when a menu holds 30 Hz, and in amber
+"60/30 Hz switch blocked during cutscene" when `[tick] scene_lock` ignores the key, or
+"60/30 Hz switch failed" when the loop does not use QPC. The toggle thread only stores the text
+(`osd_show`, under an SRW lock); the drawing happens on the render thread in the `Present` hook
+of `src/telemetry.c`, which wraps the device when `[osd] rate` is on even with telemetry off.
+Right before the game's `Present` (after its `EndScene`), `osd_draw` calls the device's own
+methods (the unwrapped vtable, so the replay recorders never see it):
+
+1. `GetStreamSource(0)` (kept by hand: `DrawPrimitiveUP` clears stream 0) and
+   `CreateStateBlock(D3DSBT_ALL)`, which captures the game's state;
+2. `BeginScene`, a viewport over the whole current render target (its `GetDesc` size, so it
+   works in a window and in full screen at any resolution), FVF `XYZRHW | DIFFUSE`, no texture,
+   no pixel shader, z, fog, lighting, stencil and alpha test off, alpha blend `SRCALPHA` /
+   `INVSRCALPHA`;
+3. one `DrawPrimitiveUP` triangle list: a dark box (alpha 0xA0) and one quad per run of lit
+   pixels of a built-in 5x7 font, scaled by `height / 270` (at least 2: 4 px per font pixel at
+   1080 lines);
+4. `EndScene`, `ApplyStateBlock`, `DeleteStateBlock`, `SetStreamSource(0)` back.
+
+The state block lives for one frame only, so nothing of ours exists across a device `Reset`.
+When `CreateStateBlock` fails (a pure device) the message is switched off for the run and the
+log says why. Nothing is drawn while no message is showing.
 
 ```
 tick: stock 30 Hz simulation (rate key) at frame 845: period=333333 fps=30 anim step=256, 8/8 sites switched

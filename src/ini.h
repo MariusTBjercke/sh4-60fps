@@ -57,6 +57,7 @@ typedef struct Sh4Config {
     int tick_title;     /* 1 = title menu pulse (0x5289AA) and fade-in steps scaled to the tick rate */
     int tick_menus;     /* 1 = run the stock 30 Hz simulation while a menu state is active */
     int tick_scene_lock; /* 1 = the rate key is ignored while a cutscene plays (scene player frame 0x01076DC0 moving) */
+    int osd_rate;       /* [osd] rate: 1 = show the new rate (or why it was refused) on screen for ~2 s after the rate key */
     int dev_quicksave_slot; /* [dev] quicksave_slot: 1..30, 0 = off */
     int dev_skip_intro; /* 1 = dev: boot straight to the title menu, no attract movie */
 
