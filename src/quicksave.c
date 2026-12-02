@@ -60,6 +60,10 @@ typedef int(__cdecl *SaveWriterFn)(int unused, int step, int slot);
 typedef void(__cdecl *TextDrawFn)(const uint16_t *glyphs, int x, int y);
 typedef void(__cdecl *TextResetFn)(int value);
 
+#define SAVE_WORK_SIZE 0x5A30u      /* what 0x4FBD10 allocates for 0x0107CD68 */
+static void *volatile *const g_work_ptr = (void *volatile *)(uintptr_t)0x0107CD68u;
+static __declspec(align(16)) uint8_t g_work[SAVE_WORK_SIZE];
+
 static int g_slot;  /* 1-based, 0 = off */
 static int g_was_down;
 static int g_label;               /* [dev] quicksave_label */
@@ -235,6 +239,7 @@ void quicksave_on_frame(void)
     const char *why;
     int result = -99;
     int calls = 0;
+    int lent;
     char text[64];
     if (sh4_hotkey(SH4_KEY_QUICKSAVE) == 0) {
         return;
@@ -259,6 +264,15 @@ void quicksave_on_frame(void)
         MessageBeep(MB_ICONHAND);
         return;
     }
+    /* The writer encrypts the card directory and the game state into the work
+     * buffer 0x0107CD68 (0x5A30 bytes). The save and load screens allocate it
+     * (0x4FBD10) and free it again (0x4FBD30), so in free play it is often
+     * NULL and step 2 faulted at 0x4FBD95. Lend it a buffer of our own for the
+     * call and put the NULL back. */
+    lent = *g_work_ptr == NULL;
+    if (lent) {
+        *g_work_ptr = g_work;
+    }
     __try {
         SaveWriterFn write = (SaveWriterFn)(uintptr_t)SAVE_SLOT_WRITER;
         result = write(0, 0, g_slot - 1);
@@ -268,14 +282,20 @@ void quicksave_on_frame(void)
             ++calls;
         }
     } __except (1) {
+        if (lent) {
+            *g_work_ptr = NULL;
+        }
         log_warn("quicksave: the save writer faulted after %d call(s)", calls);
         osd_show_quicksave("Quick save failed: the save writer faulted", 1);
         MessageBeep(MB_ICONHAND);
         return;
     }
+    if (lent) {
+        *g_work_ptr = NULL;
+    }
     if (result == 0) {
-        log_line(0, "quicksave: slot %d written (world %d scene %d, %d calls)", g_slot,
-                 rd(VA_WORLD), rd(VA_SCENE), calls);
+        log_line(0, "quicksave: slot %d written (world %d scene %d, %d calls%s)", g_slot,
+                 rd(VA_WORLD), rd(VA_SCENE), calls, lent ? ", DLL work buffer" : "");
         label_record(g_slot);
         _snprintf_s(text, sizeof(text), _TRUNCATE, "Saved to slot %d", g_slot);
         osd_show_quicksave(text, 0);
