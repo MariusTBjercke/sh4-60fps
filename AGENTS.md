@@ -52,7 +52,7 @@ kept locally in `docs/local/` (git-ignored).
 
 What 0.1.0 contains (each item has its evidence in `docs/validation/`):
 
-- **Proxy and patch engine** (items 02–04): chains to `d3d8_upstream.dll`, verifies 126 sites from
+- **Proxy and patch engine** (items 02–04): chains to `d3d8_upstream.dll`, verifies 130 sites from
   `data/sites.json` by bytes, logs every decision; per-frame telemetry (`[telemetry]`).
 - **True 60 Hz simulation, strategy A** (item 09, `docs/re/TICK-RATE.md`): scheduler 60 Hz,
   `dt = 1/60`, the animation timebase, the shared `1/30` untouched. Owner-verified: steady 60 Hz,
@@ -89,14 +89,16 @@ What 0.1.0 contains (each item has its evidence in `docs/validation/`):
 - **Unreleased** (owner-verified): `[osd] rate`, the new rate in the top-right corner after F7
   (`docs/validation/11-osd-rate-2026-12-02.md`); `[tick] dog_motion`, the world 2 dog mover
   `0x48CF30` adds its per-clip-frame move `30/rate` per tick (sites `0x48CFC4`, `0x48D220`;
-  `docs/validation/11-dog-motion-2026-12-02.md`).
+  `docs/validation/11-dog-motion-2026-12-02.md`); `[tick] dog_attack`, the dogs' four per-tick dice
+  rolls (`0x48FE31`, `0x48DE3A`, `0x48DEA3`, `0x48DEE0`) use doubled divisors at 60 Hz
+  (`docs/validation/11-dog-attack-2026-12-02.md`).
 - **Interpolation prototype** (item 07, `[interp]`, off): D3D8 record/replay with a VS-constant
   blend. Superseded by strategy A for the release; kept for research
   (`docs/architecture/INTERPOLATION.md`).
 
 Open (`docs/re/TICK-RATE.md` §5.1, `docs/re/OPEN-QUESTIONS.md`): RNG per tick, the window-look
 schedule (Q23; the knock jolt is fixed by `[tick] knock`), loading videos, the `0x534620` speed-burst gate, route time delta (Q17), the clip
-crossfade, the dogs' slow movement (state 19) and turn step `0x48D560`, OTSMod's own camera. Gamepad behaviour after the mouse changes is untested.
+crossfade, the dogs' turn step `0x48D560` and state 19 jitter, OTSMod's own camera. Gamepad behaviour after the mouse changes is untested.
 
 ## Environment
 
@@ -189,7 +191,7 @@ Offsets below are virtual addresses in that build.
 ## Commands
 
 ```powershell
-python tools\verify-sites.py                  # 126/126 sites ok on the installed build
+python tools\verify-sites.py                  # 130/130 sites ok on the installed build
 python tools\verify-sites.py --search         # locate the same sites by signature
 python tools\verify-sites.py --json           # machine-readable, for scripts
 

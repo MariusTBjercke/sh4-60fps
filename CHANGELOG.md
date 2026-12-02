@@ -16,6 +16,10 @@
   twice as far and fast at 60 Hz. Their mover (`0x48CF30`) adds a clip's move per clip frame once
   per tick; it now adds `30 / rate` of it (`docs/validation/11-dog-motion-2026-12-02.md`). Their
   slow movement and turning are still faster at 60 Hz.
+- `[tick] dog_attack` (on in the shipped ini; `docs/validation/11-dog-attack-2026-12-02.md`): the dogs attacked and dodged about
+  twice as often at 60 Hz. Four dice rolls are made once per tick (`rand() % 30` before an attack
+  in state 19 `0x48FD60`, `% 10`/`% 15`/`% 45` in the evade check `0x48DD40`); their divisors are
+  doubled at 60 Hz, so the chance per second stays the stock one.
 
 ## [0.3.0] - 2026-12-01
 

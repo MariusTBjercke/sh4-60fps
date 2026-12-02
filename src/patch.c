@@ -1049,6 +1049,8 @@ static const char *knob_name(int knob)
         return "tick_scene_speed";
     case SH4_KNOB_TICK_DOG_MOTION:
         return "tick_dog_motion";
+    case SH4_KNOB_TICK_DOG_ATTACK:
+        return "tick_dog_attack";
     default:
         return "none";
     }

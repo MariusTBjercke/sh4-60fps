@@ -63,6 +63,7 @@ KNOBS = {
     "tick_scene_jump": "SH4_KNOB_TICK_SCENE_JUMP",
     "tick_scene_speed": "SH4_KNOB_TICK_SCENE_SPEED",
     "tick_dog_motion": "SH4_KNOB_TICK_DOG_MOTION",
+    "tick_dog_attack": "SH4_KNOB_TICK_DOG_ATTACK",
 }
 KNOB_ENUM = (
     "typedef enum Sh4Knob {\n"
@@ -97,7 +98,8 @@ KNOB_ENUM = (
     "    SH4_KNOB_TICK_SCENE_JUMP = 28,\n"
     "    SH4_KNOB_TICK_SCENE_SPEED = 29,\n"
     "    SH4_KNOB_TICK_DOG_MOTION = 30,\n"
-    "    SH4_KNOB_COUNT = 31\n"
+    "    SH4_KNOB_TICK_DOG_ATTACK = 31,\n"
+    "    SH4_KNOB_COUNT = 32\n"
     "} Sh4Knob;\n"
 )
 # A site with "dll_operand" gets its 4 patched bytes from the DLL at start-up,

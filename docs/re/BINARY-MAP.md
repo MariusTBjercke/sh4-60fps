@@ -541,7 +541,13 @@ the player values from `docs/re/TICK-RATE.md` §5.2 and the stance trace
 | `0x48CFC2`, `0x48D21E` | code | `FDIVR [0x5B729C]` (1.0) in `0x48CF30`; operands redirected to `30 / rate` by `[tick] dog_motion` | disassembly |
 | `0x451C50` | function | Adds a vector to the body's per-tick displacement `draw+0x38` → `+0x64..+0x6C` | decompiled |
 | `0x456C60` | function | Physics step: applies the displacement once per tick (`0x4514B0` → node position, write at `0x419E11`; callers `0x4515B8` ← `0x456DAD` ← `0x46298C`), then zeroes it | `[debug] watch_file` run |
-| `0x48D560` | function | Dog turn step per tick, constants `0.05235988` / `0.10471976` (3°/6°) and a ramp from `0x48EB30`; turns 2× at 60 Hz. Not patched | decompiled |
+| `0x48D560` | function | Dog turn step: turns the yaw `ai+0x44` by the argument toward the target `ai+0x2c` (clamped). Callers `0x48EED3` (state 4), `0x4901B0` (state 19, 3° `0x3D567750`), `0x49241C` (state 2); 2× per second at 60 Hz. Rotation only, moves nothing (`0x48CCE0` turns it into the body rotation). Not patched | decompiled |
+| `0x492960` | function | Dog AI: per-tick timers, `switch(slot+0x410)` (state 4 `0x48EB30`, 7 `0x48FB20`, 10 `0x490EA0`, 19 `0x48FD60`, 20 `0x4901C0`, …), then `0x48CCE0`, `0x48E590` | decompiled |
+| `0x48FD60` | function | Dog state 19: stands off and faces the player (`0x48D560`, 3°/tick). Timers fps-scaled (`0x55AE50`). Per tick: `rand() % 30 == 0` within 300 units → attack (`ai+0x32` = 4/8): `MOV ECX,0x1E` at `0x48FE31`, so 2× as many attacks per second at 60 Hz. `[tick] dog_attack` doubles the divisor | disassembly `0x48FE1D`–`0x48FE3A` |
+| `0x48DD40` | function | Dog evade check, every tick from states 4 (`0x48F093`) and 19 (`0x48FEAE`) while the cooldown `ai+0x70` (fps × 3) is 0 and the dog faces the player: by the player's action type (`0x010A1C34`) `rand() % 10` (`MOV ECX,0xA` at `0x48DE3A`), `% 15` (`0x48DEA3`), `% 45` (`0x48DEE0`); two more draws use `fps × k` already. `[tick] dog_attack` doubles the three constant divisors | disassembly `0x48DE26`–`0x48DF2F` |
+| — | note | The other `_rand` callers in the dog module (`0x48D340`, `0x4901C0`, `0x48F690`, `0x492590`, `0x492780`, `0x4921B0`, `0x490EA0`, `0x4912A0`, `0x4917E0`, `0x48F4F0`) draw once on entering or ending a state; `0x491A20` on a hit (`0x48C090`). Rate-independent | decompiled 2026-12-02 |
+| `0x458B90` | function | Ground contact, every tick from `0x48C050`: probes the floor and adds a correction along its normal (gravity `1960 × dt`) to the displacement `+0x64..+0x6C` (write `0x458ED7`) | write watch 2026-12-02, decompiled |
+| `0x4937A0`, `0x493CD0` | function | Dog tail chain: Verlet, gravity 19.6 and `rand()` jitter per tick; cosmetic, 2× at 60 Hz | decompiled |
 
 ### Event screen fade (2026-12-01, `[tick] screen_fade`)
 
