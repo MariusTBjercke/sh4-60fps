@@ -67,6 +67,7 @@ KNOBS = {
     "candle": "SH4_KNOB_CANDLE",
     "dev_quicksave_label": "SH4_KNOB_DEV_QUICKSAVE_LABEL",
     "tick_flame": "SH4_KNOB_TICK_FLAME",
+    "tick_ghost_attack": "SH4_KNOB_TICK_GHOST_ATTACK",
 }
 KNOB_ENUM = (
     "typedef enum Sh4Knob {\n"
@@ -105,7 +106,8 @@ KNOB_ENUM = (
     "    SH4_KNOB_CANDLE = 32,\n"
     "    SH4_KNOB_DEV_QUICKSAVE_LABEL = 33,\n"
     "    SH4_KNOB_TICK_FLAME = 34,\n"
-    "    SH4_KNOB_COUNT = 35\n"
+    "    SH4_KNOB_TICK_GHOST_ATTACK = 35,\n"
+    "    SH4_KNOB_COUNT = 36\n"
     "} Sh4Knob;\n"
 )
 # A site with "dll_operand" gets its 4 patched bytes from the DLL at start-up,
@@ -164,6 +166,7 @@ OPERANDS = {
     "quicksave_label_call": "SH4_OPERAND_QUICKSAVE_LABEL_CALL",
     "flame_candle_call": "SH4_OPERAND_FLAME_CANDLE_CALL",
     "flame_scene_call": "SH4_OPERAND_FLAME_SCENE_CALL",
+    "ghost_roll_call": "SH4_OPERAND_GHOST_ROLL_CALL",
 }
 OPERAND_ENUM = (
     "typedef enum Sh4Operand {\n"

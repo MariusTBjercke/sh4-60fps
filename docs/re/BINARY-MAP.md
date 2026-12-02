@@ -587,6 +587,20 @@ the player values from `docs/re/TICK-RATE.md` §5.2 and the stance trace
 | `0x545A50` | function | Next flame frame: wraps the index with random jumps | decompiled |
 | `0x013D6E60` | data | 20 scene-flame entities; `0x508390` calls the step `0x5461D0` per tick (`CALL` at `0x508399`: glow `+0x10` += 1, flame `+0x14` = `0x545A50(+0x14 + 1)`), `0x5083E0` their draw `0x546200` | decompiled; site `tick-flame-scene-call` |
 
+### World 2 ghosts and the life drain (2026-12-02, `[tick] ghost_attack`)
+
+| Address | Kind | Meaning | Evidence |
+|---|---|---|---|
+| `0x4B2C30` | function | Ghost update callback (entity slots 5/7 in the world 2 subway room, `[debug] entities`) | entity census |
+| `0x4B2A60` | function | Ghost step: timers `+0x34`/`+0x38` -= dt (`0x45E890` = `0x614FF0`), state handler from `0x616FB0[state]`, velocity damped by `0x614FF4^8` (`0x614FF4` = `1 / (1 + dt)`, `0x45E830`); movement through `0x451C50` with speed × dt. Speed per second measured the same at 60 and 30 Hz | decompiled; `ent:` log 2026-12-02 16:08 |
+| `0x616FB0` | table | 18 ghost state handlers (`0x4AD9C0`, `0x4AFE90`, `0x4B04D0`, …, `0x4AE830`); several were not functions in Ghidra (`0x4AE5E0`, `0x4B23A0`, `0x4B2660` created) | memory |
+| `0x4215D0` | function | `rand() / RAND_MAX` (`_rand` at `0x5771A6`) | disassembly |
+| `0x4AD983`, `0x4AE744`, `0x4B02A4`, `0x4B08CF`, `0x4B0AEF`, `0x4B252A` | code | Per-tick ghost rolls `0x4215D0() < p` (p = 0.01, 0.001, 0.001, 0.001…0.005, 0.001, 0.001): sound, behaviour switches, and in `0x4B04D0` sub 1 the choice of action 0/1/2 (`0x44EFC0`/`0x44F250`) once its timer ran out. Sites `tick-ghost-roll-*` | decompiled |
+| `0x4216D0` | function | Per-tick damped spring `v = (noise + v − (x − target)·k)·d; x += v`; 37 callers (ghost scale/flicker `0x4AD770`, `0x4AD800`, head turn `0x4AD3F0`, …). Runs 2× per second at 60 Hz; not patched | decompiled |
+| `0x52D0B0` | function | `(player, amount)`: HP −= amount × (0.9 + 0.2·rand) / defence (`0x010A0F30`); 0 → dead | decompiled |
+| `0x539156`–`0x5391C4` | code | Life drain in the player tick `0x539030`: `0x010A1E90` += 1/fps (`0x55AE60`); at 5.0 s it resets and calls `0x52D0B0` with fps × the per-tick drain × 5 (capped at 50). Seconds-based: owner's report shows drops 5 s apart at both rates | disassembly; report 2026-12-02 16:08:57 |
+| `0x52D1D0`, `0x52D290` | functions | Heal by an amount / by an item (capped at `0x010A0F4C`) | decompiled |
+
 ## Not proven
 
 * What value `0x6E7DAC` receives at init (written from EBP at `0x403108`; no other writer) and

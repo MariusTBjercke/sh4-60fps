@@ -165,6 +165,22 @@ static int flame_hold(void)
            ((unsigned long long)(frame - 1u) * 30u / (unsigned)rate);
 }
 
+/* [tick] ghost_attack: the world 2 ghosts (update 0x4B2C30) make six rolls
+ * with 0x4215D0 (rand() / RAND_MAX) every tick, "rand < p". At 60 Hz they
+ * come up twice as often per second. The wrapper returns the value scaled by
+ * rate/30, so the chance per tick becomes p x 30/rate (all p are <= 0.01).
+ * It reads the rate itself, so nothing is switched on F7. */
+typedef float(__cdecl *Sh4Rand01Fn)(void);
+static float __cdecl ghost_roll(void)
+{
+    int32_t rate = *(volatile int32_t *)(uintptr_t)0x005D5248u;
+    float r = ((Sh4Rand01Fn)(uintptr_t)0x004215D0u)();
+    if (rate > 30) {
+        r = r * (float)rate / 30.0f;
+    }
+    return r;
+}
+
 typedef int(__cdecl *Sh4FlameNextFn)(int next);
 static int __cdecl flame_candle_next(int next)
 {
@@ -923,6 +939,11 @@ void patch_bind_operands(Sh4Site *sites, int count, int rate)
             imm = (uint32_t)((uintptr_t)&flame_candle_next - next);
             break;
         }
+        case SH4_OPERAND_GHOST_ROLL_CALL: {
+            uintptr_t next = image_base() + site->rva + 4u;
+            imm = (uint32_t)((uintptr_t)&ghost_roll - next);
+            break;
+        }
         case SH4_OPERAND_FLAME_SCENE_CALL: {
             uintptr_t next = image_base() + site->rva + 4u;
             imm = (uint32_t)((uintptr_t)&flame_scene_step - next);
@@ -1126,6 +1147,8 @@ static const char *knob_name(int knob)
         return "dev_quicksave_label";
     case SH4_KNOB_TICK_FLAME:
         return "tick_flame";
+    case SH4_KNOB_TICK_GHOST_ATTACK:
+        return "tick_ghost_attack";
     default:
         return "none";
     }

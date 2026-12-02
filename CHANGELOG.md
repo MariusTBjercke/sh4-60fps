@@ -1,5 +1,19 @@
 # Changelog
 
+## [Unreleased]
+
+### Fixed
+
+- `[tick] ghost_attack` (on in the shipped ini; new sites `tick-ghost-roll-*`;
+  `docs/validation/11-ghost-attack-2026-12-02.md`): the ghosts in world 2 picked their
+  next move (and made their sounds) about twice as often at 60 Hz. Six of their decisions are a
+  dice roll every frame (`0x4215D0`, chance 0.1 %–1 %); the roll is now scaled by `rate / 30`,
+  so the chance per second is the stock one. Their movement and the 5-second life drain were
+  already timed in seconds.
+- Developer quick save (`[keys] quicksave`): failed with "the save writer faulted" after the
+  game's own save/load screen had closed, because the writer's work buffer `0x0107CD68` only
+  exists while that screen is open. The DLL now lends it a buffer for the call.
+
 ## [0.5.0] - 2026-12-02
 
 ### Added
