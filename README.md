@@ -69,8 +69,7 @@ The developer sections (`[debug]`, `[interp]`, `[telemetry]`, more `[keys]`) are
 ## Known issues
 
 - The game draws random numbers per tick, so at 60 Hz random events can roll twice as often (the
-  dogs' and the ghosts' rolls are fixed; other enemies are not checked yet). The
-  sequence while looking out of the apartment window still counts ticks and may run fast.
+  dogs' and the ghosts' rolls are fixed; other enemies are not checked yet).
 - Loading videos and a few tick-counted effects are not adjusted yet
   ([docs/re/TICK-RATE.md](docs/re/TICK-RATE.md) §5.1).
 - A gamepad should behave as in the stock game. It has had less testing than mouse and keyboard.
