@@ -532,6 +532,17 @@ the player values from `docs/re/TICK-RATE.md` §5.2 and the stance trace
 | `0x5605E0` | function | Type 1/0x80/0x83: rotation slerp via `0x41C370` → `0x421D70` (call at `0x5605FC`) → `0x41A020` | decompiled |
 | `0x560B20` | function | Stream copy into the block triple buffer (`% 3`); the write the step-node watch hit first | `[debug] watch_file` run |
 
+### World 2 dogs (2026-12-02, `[tick] dog_motion`)
+
+| VA | Kind | Meaning | Evidence |
+|---|---|---|---|
+| `0x492C00` | function | Dog update callback (entity slots 6/7 in the first world 2 dog room); AI state at `slot+0x410` | `dogwatch.py` per-tick log |
+| `0x48CF30` | function | Dog mover, every tick from `0x492C00`: per-clip table (stride `0x20`: frames `a`, `b`, …, total move `dx, dy, dz` at `+0x10/+0x14/+0x18`); while the clip frame is in `[a, b]` adds `(1.0 / (b − a + 1)) × d` per tick through `0x451C50`. Assumes one tick per clip frame | decompiled, `docs/validation/11-dog-motion-2026-12-02.md` |
+| `0x48CFC2`, `0x48D21E` | code | `FDIVR [0x5B729C]` (1.0) in `0x48CF30`; operands redirected to `30 / rate` by `[tick] dog_motion` | disassembly |
+| `0x451C50` | function | Adds a vector to the body's per-tick displacement `draw+0x38` → `+0x64..+0x6C` | decompiled |
+| `0x456C60` | function | Physics step: applies the displacement once per tick (`0x4514B0` → node position, write at `0x419E11`; callers `0x4515B8` ← `0x456DAD` ← `0x46298C`), then zeroes it | `[debug] watch_file` run |
+| `0x48D560` | function | Dog turn step per tick, constants `0.05235988` / `0.10471976` (3°/6°) and a ramp from `0x48EB30`; turns 2× at 60 Hz. Not patched | decompiled |
+
 ### Event screen fade (2026-12-01, `[tick] screen_fade`)
 
 | VA | Kind | Meaning | Evidence |

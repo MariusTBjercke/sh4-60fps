@@ -21,7 +21,8 @@ static int g_applied_count;
 #define SH4_PI 3.14159265358979323846
 /* [tick] scene_speed: frames per tick of the cutscene motion player, 30 / the
  * current rate; read by 0x560A6E instead of 0x012E7C50 and updated on every
- * rate switch (patch_rate_changed) */
+ * rate switch (patch_rate_changed). [tick] dog_motion reads it too, in place of
+ * the 1.0 at 0x5B729C in the dog mover (0x48CFC2, 0x48D21E). */
 static volatile float g_scene_step = 1.0f;
 static volatile float g_eye_pulse_step; /* pi/12 per tick at 30 Hz (0x4F4D4F) */
 static volatile float g_hp_status_step; /* pi/32 (0x50E14E) */
@@ -758,6 +759,7 @@ void patch_bind_operands(Sh4Site *sites, int count, int rate)
             constant = &g_eye_pulse_step;
             break;
         case SH4_OPERAND_SCENE_STEP:
+        case SH4_OPERAND_MOTION_STEP: /* [tick] dog_motion: the same 30 / rate */
             constant = &g_scene_step;
             break;
         case SH4_OPERAND_HP_STATUS_STEP:
@@ -1045,6 +1047,8 @@ static const char *knob_name(int knob)
         return "tick_scene_jump";
     case SH4_KNOB_TICK_SCENE_SPEED:
         return "tick_scene_speed";
+    case SH4_KNOB_TICK_DOG_MOTION:
+        return "tick_dog_motion";
     default:
         return "none";
     }

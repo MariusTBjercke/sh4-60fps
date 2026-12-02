@@ -48,6 +48,7 @@ typedef struct Sh4Config {
     int tick_mouse;     /* 1 = mouse counts per tick (x 1/24, nine sites) scaled to the tick rate */
     int tick_move;      /* 1 = thresholds on the per-tick forward input and the weapon-ready step scaled to the tick rate */
     int tick_anim_step; /* 1 = clip steps in 30 Hz units, advanced by 30/rate (0x4192A0, 0x4184D0) */
+    int tick_dog_motion;  /* 1 = the dog mover 0x48CF30 moves its table distance x 30 / the current rate per tick (0x48CFC2, 0x48D21E) */
     int tick_scene_speed; /* 1 = the cutscene motion player steps 30 / the current rate frames per tick (0x560A6E) */
     int tick_scene_jump; /* 1 = the scene motion stream does not blend across a jump between two 30 Hz frames (0x5604DC, 0x5605FC) */
     int tick_screen_fade; /* 1 = script screen-fade speeds (0x565CB0) in 30 Hz units, stepped by 30/rate (0x565CD0) */

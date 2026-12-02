@@ -10,6 +10,13 @@
   cutscene"; inside a menu it says "60 Hz after the menu" (or 30). Drawn by the DLL's `Present`
   hook in its own scene and state block, so the game's picture and render state are untouched.
 
+### Fixed
+
+- `[tick] dog_motion` (on in the shipped ini): the dogs in world 2 ran, lunged and jumped about
+  twice as far and fast at 60 Hz. Their mover (`0x48CF30`) adds a clip's move per clip frame once
+  per tick; it now adds `30 / rate` of it (`docs/validation/11-dog-motion-2026-12-02.md`). Their
+  slow movement and turning are still faster at 60 Hz.
+
 ## [0.3.0] - 2026-12-01
 
 ### Fixed

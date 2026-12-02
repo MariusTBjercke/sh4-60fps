@@ -2347,6 +2347,44 @@
       "confidence": "verified",
       "evidence": "docs/validation/10-screen-fade-2026-12-01.md",
       "note": "0x565CD0 moves the level 0x0137F98C toward the target 0x0137F990 by the integer speed 0x0137F988 once per tick and draws it (0x565970). The DLL stepper runs the original for a speed >= 0 and accumulates a negative 8.8 speed."
+    },
+    {
+      "id": "tick-dog-motion-a",
+      "title": "Dog mover 0x48CF30, table move: FDIVR [0x5B729C] (1.0) at 0x48CFC2 -> DLL float 30 / current rate",
+      "section": ".text",
+      "rva": "0x8CFC4",
+      "va": "0x48CFC4",
+      "file_offset": "0x8C1C4",
+      "width": 4,
+      "original": "9C 72 5B 00",
+      "patched": "00 00 00 00",
+      "dll_operand": "motion_step",
+      "kind": "operand",
+      "knob": "tick_dog_motion",
+      "signature": "89 44 24 3C DB 44 24 3C 57 D8 3D ?? ?? ?? ?? D9 C0 D8 4E 10",
+      "signature_offset": 11,
+      "confidence": "verified",
+      "evidence": "docs/validation/11-dog-motion-2026-12-02.md",
+      "note": "0x48CF30 (dog mover, every tick from 0x492C00) looks up a table per clip: move (dx, dy, dz) in total while the clip frame is in [a, b], and adds (1.0 / (b - a + 1)) x d to the body's per-tick displacement (0x451C50 -> body +0x64; 0x456C60 applies it once per tick). It assumes one tick per clip frame, so at 60 Hz the dog moves the stock distance per tick and runs, lunges and jumps at 2x. The FDIVR operand reads a DLL float 30 / the current rate (the same float as scene_step) instead of 1.0 at 0x5B729C."
+    },
+    {
+      "id": "tick-dog-motion-b",
+      "title": "Dog mover 0x48CF30, second table move: FDIVR [0x5B729C] (1.0) at 0x48D21E -> DLL float 30 / current rate",
+      "section": ".text",
+      "rva": "0x8D220",
+      "va": "0x48D220",
+      "file_offset": "0x8C420",
+      "width": 4,
+      "original": "9C 72 5B 00",
+      "patched": "00 00 00 00",
+      "dll_operand": "motion_step",
+      "kind": "operand",
+      "knob": "tick_dog_motion",
+      "signature": "52 68 E0 12 61 00 D8 3D ?? ?? ?? ?? D9 C0 D8 4E 10",
+      "signature_offset": 8,
+      "confidence": "verified",
+      "evidence": "docs/validation/11-dog-motion-2026-12-02.md",
+      "note": "0x48CF30 (dog mover, every tick from 0x492C00) looks up a table per clip: move (dx, dy, dz) in total while the clip frame is in [a, b], and adds (1.0 / (b - a + 1)) x d to the body's per-tick displacement (0x451C50 -> body +0x64; 0x456C60 applies it once per tick). It assumes one tick per clip frame, so at 60 Hz the dog moves the stock distance per tick and runs, lunges and jumps at 2x. The FDIVR operand reads a DLL float 30 / the current rate (the same float as scene_step) instead of 1.0 at 0x5B729C."
     }
   ]
 }
