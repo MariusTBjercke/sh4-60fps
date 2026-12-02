@@ -86,7 +86,7 @@ What 0.1.0 contains (each item has its evidence in `docs/validation/`):
   the crawl into the hole) and `[tick] scene_lock` (F7 ignored during a scene)
   (`docs/validation/10-scene-*-2026-12-01.md`); developer `[keys] quicksave` and
   `[debug] watch_file`.
-- **Unreleased** (owner-verified): `[osd] rate`, the new rate in the top-right corner after F7
+- **0.4.0** (owner-verified, the first world 2 dogs at 60 and 30 Hz): `[osd] rate`, the new rate in the top-right corner after F7
   (`docs/validation/11-osd-rate-2026-12-02.md`); `[tick] dog_motion`, the world 2 dog mover
   `0x48CF30` adds its per-clip-frame move `30/rate` per tick (sites `0x48CFC4`, `0x48D220`;
   `docs/validation/11-dog-motion-2026-12-02.md`); `[tick] dog_attack`, the dogs' four per-tick dice

@@ -295,7 +295,7 @@ player state < 100, no event lock `0xFD5BB0`. It beeps OK when written and an er
 refused or failed, and logs why. The slot is loaded from the title screen as usual
 (`docs/validation/10-quicksave-2026-12-01.md`).
 
-**On-screen message (after 0.3.0, `src/osd.c`).** With `[osd] rate = 1` the rate key shows a
+**On-screen message (0.4.0, `src/osd.c`).** With `[osd] rate = 1` the rate key shows a
 short line in the top-right corner for 2 s (the last 0.4 s fades out): the new rate ("60 Hz",
 "30 Hz"), "60 Hz after the menu" when a menu holds 30 Hz, and in amber
 "60/30 Hz switch blocked during cutscene" when `[tick] scene_lock` ignores the key, or

@@ -21,7 +21,8 @@ Uninstall: run sh4_60fps_uninstall.bat, then delete the sh4_60fps* files.
 
 Settings:  sh4_60fps.ini, with a comment for every key. Each fix can be turned
            off on its own. present_fps = 30 (or enabled = 0) gives the stock game.
-In game:   F7 switches between 60 Hz and the stock 30 Hz.
+In game:   F7 switches between 60 Hz and the stock 30 Hz and shows the new
+           rate in the top-right corner. It does nothing during a cutscene.
 Mouse:     the first-person look follows the mouse 1:1 (mouse_sens_x/y).
            Hold left Alt and move the mouse to pan the third-person camera.
            F12 writes a bug report file, sh4_60fps_report_<date>_<time>.txt,
@@ -36,7 +37,7 @@ what happened and where. A save from just before it helps most.
 
 Known issues (60 Hz):
 - The game draws its random numbers per tick, so random events can roll
-  twice as often. The sequence while looking out of the apartment window
+  twice as often (fixed for the dogs, other enemies not checked yet). The sequence while looking out of the apartment window
   still counts ticks and may run fast.
 - Loading videos and a few tick-counted effects are not adjusted yet.
 - Menus run at 30 Hz on purpose (several count time in ticks).
