@@ -2,6 +2,7 @@
 #include "clock.h"
 #include "dlgprobe.h"
 #include "hash.h"
+#include "crashlog.h"
 #include "ini.h"
 #include "interp.h"
 #include "log.h"
@@ -33,6 +34,7 @@ typedef struct KnobState {
     int fp_bob;       /* first-person bob/footstep phase compensated */
     int interp;       /* item 07 60/30 split */
     int skip_intro;   /* dev: boot straight to the title menu */
+    int quicksave_label; /* dev: the quick save slot's row in the save/load list reads Quick save HH:MM */
     int dialogue;     /* actor dialogue block waits scaled to the tick rate */
     int eye;          /* first-person HUD icon pulse scaled to the tick rate */
     int hp_bar;       /* HP bar blink scaled to the tick rate */
@@ -47,6 +49,8 @@ typedef struct KnobState {
     int screen_fade;  /* script screen-fade speeds in 30 Hz units */
     int dog_motion;   /* the dog mover moves its table distance x 30 / the current rate per tick */
     int dog_attack;   /* the dogs' per-tick attack/evade rolls keep their chance per second */
+    int flame;        /* candle and scene flames animate at their 30 Hz speed */
+    int candle;       /* the place-candle action places it once (0x540110) */
     int scene_speed;  /* the cutscene motion player steps 30 / the current rate frames per tick */
     int scene_jump;   /* the scene motion stream does not blend across a jump between two 30 Hz frames */
     int mouse;        /* mouse counts per tick scaled to the tick rate */
@@ -82,6 +86,8 @@ static int site_enabled(const Sh4Site *site, const KnobState *knobs)
         return knobs->interp;
     case SH4_KNOB_DEV_SKIP_INTRO:
         return knobs->skip_intro;
+    case SH4_KNOB_DEV_QUICKSAVE_LABEL:
+        return knobs->quicksave_label;
     case SH4_KNOB_TICK_DIALOGUE:
         return knobs->dialogue;
     case SH4_KNOB_TICK_EYE:
@@ -114,6 +120,10 @@ static int site_enabled(const Sh4Site *site, const KnobState *knobs)
         return knobs->dog_motion;
     case SH4_KNOB_TICK_DOG_ATTACK:
         return knobs->dog_attack;
+    case SH4_KNOB_TICK_FLAME:
+        return knobs->flame;
+    case SH4_KNOB_CANDLE:
+        return knobs->candle;
     case SH4_KNOB_TICK_MOUSE:
         return knobs->mouse;
     case SH4_KNOB_INPUT_MOUSE_LOOK:
@@ -151,12 +161,17 @@ static void resolve_knobs(const Sh4Config *config, KnobState *knobs, int *effect
 
     /* The window-view tail fix is safe at every tick and can be A/B'd alone. */
     knobs->window = config->window_look ? 1 : 0;
+    /* So is the Holy Candle fix: it only stops a second match of the same clip frame. */
+    knobs->candle = config->candle ? 1 : 0;
     /* Dev only: the boot path and the title idle timer, independent of the tick. */
     knobs->skip_intro = config->dev_skip_intro ? 1 : 0;
     if (knobs->skip_intro) {
         log_line(0, "knobs: [dev] skip_intro=1 -> boot to the title menu, no logos, no intro or "
                     "attract movie");
     }
+    /* Dev only: the slot list label of the quick save slot, independent of the tick. */
+    knobs->quicksave_label =
+        (config->dev_quicksave_label && config->dev_quicksave_slot >= 1) ? 1 : 0;
 
     /* Backwards compatibility: match_dt=1 meant fps global 60 plus both 1/30
      * constants at 1/60. Keep exactly that behaviour under the old key. */
@@ -198,7 +213,8 @@ static void resolve_knobs(const Sh4Config *config, KnobState *knobs, int *effect
             config->tick_title || config->tick_street || config->tick_peephole ||
             config->tick_mouse || config->tick_move || config->tick_knock || config->tick_anim_step ||
             config->tick_screen_fade || config->tick_scene_jump ||
-            config->tick_scene_speed || config->tick_dog_motion || config->tick_dog_attack) {
+            config->tick_scene_speed || config->tick_dog_motion || config->tick_dog_attack ||
+            config->tick_flame) {
             log_warn("knobs: [tick] keys ignored at present_fps=30");
         }
         log_line(0, "knobs: present_fps=30 -> stock clock (window fix=%d, dev skip_intro=%d)",
@@ -231,6 +247,7 @@ static void resolve_knobs(const Sh4Config *config, KnobState *knobs, int *effect
     knobs->scene_speed = (knobs->fps_global && config->tick_scene_speed) ? 1 : 0;
     knobs->dog_motion = (knobs->fps_global && config->tick_dog_motion) ? 1 : 0;
     knobs->dog_attack = (knobs->fps_global && config->tick_dog_attack) ? 1 : 0;
+    knobs->flame = (knobs->fps_global && config->tick_flame) ? 1 : 0;
     knobs->mouse = (knobs->fps_global && config->tick_mouse) ? 1 : 0;
     knobs->mouse_look = config->input_mouse_look ? 1 : 0;
     knobs->mouse_pan = config->input_pan_key != 0 ? 1 : 0;
@@ -241,9 +258,9 @@ static void resolve_knobs(const Sh4Config *config, KnobState *knobs, int *effect
     *effective_fps = knobs->fps_global ? 60 : 30;
 
     log_line(0, "knobs: present=%d fps_global=%d legacy_130=%d anim=%d window=%d fade=%d gates=%d "
-                "step_ramp=%d fp_bob=%d dialogue=%d eye=%d hp_bar=%d turn=%d clip_time=%d title=%d street=%d peephole=%d move=%d knock=%d anim_step=%d scene_jump=%d scene_speed=%d dog_motion=%d dog_attack=%d screen_fade=%d mouse=%d interp=%d", knobs->present, knobs->fps_global,
+                "step_ramp=%d fp_bob=%d dialogue=%d eye=%d hp_bar=%d turn=%d clip_time=%d title=%d street=%d peephole=%d move=%d knock=%d anim_step=%d scene_jump=%d scene_speed=%d dog_motion=%d dog_attack=%d flame=%d screen_fade=%d mouse=%d interp=%d", knobs->present, knobs->fps_global,
              knobs->legacy_130, knobs->anim, knobs->window, knobs->fade, knobs->gates,
-             knobs->step_ramp, knobs->fp_bob, knobs->dialogue, knobs->eye, knobs->hp_bar, knobs->turn, knobs->clip_time, knobs->title, knobs->street, knobs->peephole, knobs->move, knobs->knock, knobs->anim_step, knobs->scene_jump, knobs->scene_speed, knobs->dog_motion, knobs->dog_attack, knobs->screen_fade, knobs->mouse, knobs->interp);
+             knobs->step_ramp, knobs->fp_bob, knobs->dialogue, knobs->eye, knobs->hp_bar, knobs->turn, knobs->clip_time, knobs->title, knobs->street, knobs->peephole, knobs->move, knobs->knock, knobs->anim_step, knobs->scene_jump, knobs->scene_speed, knobs->dog_motion, knobs->dog_attack, knobs->flame, knobs->screen_fade, knobs->mouse, knobs->interp);
     if (config->tick_clip_time && !knobs->anim) {
         log_warn("knobs: [tick] clip_time=1 ignored because anim_fps is not 60 (clip frames are "
                  "only 1/30 s with the animation timebase fix)");
@@ -360,9 +377,9 @@ static void on_process_attach(HINSTANCE instance)
                 "experimental=%d", config.present_fps, config.fps_global, config.legacy_130,
              config.anim_fps, config.match_dt, config.experimental);
     log_line(0, "ini: fixes.window_look=%d tick.fade=%d tick.gates=%d tick.step_ramp=%d "
-                "tick.fp_bob=%d tick.dialogue=%d tick.eye=%d tick.hp_bar=%d tick.turn=%d tick.clip_time=%d tick.title=%d tick.street=%d tick.peephole=%d tick.move=%d tick.knock=%d tick.anim_step=%d tick.scene_jump=%d tick.scene_speed=%d tick.dog_motion=%d tick.dog_attack=%d tick.screen_fade=%d tick.mouse=%d tick.menus=%d tick.scene_lock=%d dev.skip_intro=%d",
+                "tick.fp_bob=%d tick.dialogue=%d tick.eye=%d tick.hp_bar=%d tick.turn=%d tick.clip_time=%d tick.title=%d tick.street=%d tick.peephole=%d tick.move=%d tick.knock=%d tick.anim_step=%d tick.scene_jump=%d tick.scene_speed=%d tick.dog_motion=%d tick.dog_attack=%d tick.flame=%d tick.screen_fade=%d tick.mouse=%d tick.menus=%d tick.scene_lock=%d dev.skip_intro=%d",
              config.window_look, config.tick_fade, config.tick_gates, config.tick_step_ramp,
-             config.tick_fp_bob, config.tick_dialogue, config.tick_eye, config.tick_hp_bar, config.tick_turn, config.tick_clip_time, config.tick_title, config.tick_street, config.tick_peephole, config.tick_move, config.tick_knock, config.tick_anim_step, config.tick_scene_jump, config.tick_scene_speed, config.tick_dog_motion, config.tick_dog_attack, config.tick_screen_fade, config.tick_mouse, config.tick_menus, config.tick_scene_lock, config.dev_skip_intro);
+             config.tick_fp_bob, config.tick_dialogue, config.tick_eye, config.tick_hp_bar, config.tick_turn, config.tick_clip_time, config.tick_title, config.tick_street, config.tick_peephole, config.tick_move, config.tick_knock, config.tick_anim_step, config.tick_scene_jump, config.tick_scene_speed, config.tick_dog_motion, config.tick_dog_attack, config.tick_flame, config.tick_screen_fade, config.tick_mouse, config.tick_menus, config.tick_scene_lock, config.dev_skip_intro);
     log_line(0, "ini: interp.camera=%d interp.actors=%d interp.replay=%d interp.blend=%d "
                 "interp.redraw_targets=%d telemetry.csv=%d "
                 "telemetry.flush_frames=%d telemetry.census=%d",
@@ -416,13 +433,15 @@ static void on_process_attach(HINSTANCE instance)
     if (knobs.present || knobs.fps_global) {
         clock_probe_start(effective_fps);
     }
-    log_line(0, "ini: osd.rate=%d", config.osd_rate);
-    osd_configure(config.osd_rate);
+    log_line(0, "ini: fixes.candle=%d debug.crash_log=%d osd.rate=%d osd.quicksave=%d",
+             config.candle, config.debug_crash_log, config.osd_rate, config.osd_quicksave);
+    osd_configure(config.osd_rate, config.osd_quicksave);
     if (knobs.present && knobs.fps_global && summary.verify_failed == 0 && summary.blocked == 0 &&
         summary.write_failed == 0) {
         tick_toggle_start(g_sites, SH4_SITE_COUNT, config.tick_menus, config.tick_scene_lock);
     }
 
+    crashlog_start(config.debug_crash_log);
     watch_start(config.debug_watch1, config.debug_watch2, config.debug_exec1, config.debug_exec2,
                 config.debug_watch_file);
     if (config.debug_dialogue) {
@@ -430,7 +449,7 @@ static void on_process_attach(HINSTANCE instance)
     }
     trace_start(config.debug_trace);
     report_start(dir);
-    quicksave_configure(config.dev_quicksave_slot);
+    quicksave_configure(config.dev_quicksave_slot, config.dev_quicksave_label, dir);
     if (config.debug_entities) {
         entity_probe_start();
     }
@@ -445,6 +464,7 @@ static void on_process_detach(int process_terminating)
     clock_probe_stop();
     tick_toggle_stop();
     watch_stop();
+    crashlog_stop();
     dlg_probe_stop();
     trace_stop();
     report_stop();

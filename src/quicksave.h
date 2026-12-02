@@ -1,8 +1,13 @@
 #ifndef SH4_QUICKSAVE_H
 #define SH4_QUICKSAVE_H
 
-/* [dev] quicksave_slot (1..30, 0 = off) with [keys] quicksave. */
-void quicksave_configure(int slot_1based);
+#include <wchar.h>
+
+/* [dev] quicksave_slot (1..30, 0 = off) with [keys] quicksave; label =
+ * [dev] quicksave_label; dll_dir holds sh4_60fps_quicksave.txt. */
+void quicksave_configure(int slot_1based, int label, const wchar_t *dll_dir);
+/* Target of the dev-quicksave-label site (data/sites.json). */
+void quicksave_label_thunk(void);
 int quicksave_enabled(void);
 /* Called from the Present hook on the game thread. */
 void quicksave_on_frame(void);

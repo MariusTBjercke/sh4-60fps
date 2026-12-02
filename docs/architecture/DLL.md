@@ -138,6 +138,7 @@ match_dt       = 0   ; legacy alias: 1 = fps_global 60 + legacy_130 1
 
 [fixes]
 window_look    = 0   ; 1 = window-view crash fix at 0x54FCB1, safe at 30 and 60
+candle         = 0   ; 1 = Holy Candle crash fix: CALL 0x417F50 at 0x540245 (place-candle action 0x540110) goes to a DLL wrapper that reports no clip frame once the hand candle 0x010A40B0 is gone, so the frame-28 match places it once; safe at 30 and 60
 
 [tick]
 fade           = 0   ; 1 = halve the loop fade step at 60 Hz (0x41514A)
@@ -155,6 +156,7 @@ anim_step      = 0   ; 1 = clip steps in stock 30 Hz units: the four timebase re
 scene_speed    = 0   ; 1 = the cutscene motion player steps 30 / the current rate frames per tick: the operand of FLD [0x012E7C50] at 0x560A6E points at a DLL float that follows every rate switch (0x5600B0 set it once, so a scene set up at 30 Hz ran 2x at 60, and F7 inside a scene broke it) (docs/validation/10-scene-speed-2026-12-01.md)
 dog_motion     = 0   ; 1 = the dog mover 0x48CF30 adds its per-clip table move x 30 / the current rate per tick: the operand of FDIVR [0x5B729C] (1.0) at 0x48CFC2 and 0x48D21E points at the scene_speed float (docs/validation/11-dog-motion-2026-12-02.md)
 dog_attack     = 0   ; 1 = the dogs' per-tick dice rolls keep their chance per second: the IDIV divisors MOV ECX,30 at 0x48FE31 (state 19 attack) and 10/15/45 at 0x48DE3A/0x48DEA3/0x48DEE0 (evade check 0x48DD40) are doubled at 60 Hz and switched back on F7
+flame          = 0   ; 1 = the Holy Candle flame and glow frames (CALL 0x545A50 at 0x53FCEB in the placed-candle draw 0x53FAC0) and the scene flames 0x013D6E60 (CALL 0x5461D0 at 0x508399) step on ticks where frame x 30 / rate changes; DLL wrappers that read the rate, so no F7 switching is needed
 scene_jump     = 0   ; 1 = the cutscene motion stream (0x560860) does not blend across a jump between two 30 Hz frames: CALL 0x41B9C0 at 0x5604DC (position, more than 40 units) and CALL 0x41C370 at 0x5605FC (rotation, more than 60 degrees) go to DLL wrappers that use frac 0 above 30 Hz; the subway escalator steps and camera cuts (docs/validation/10-scene-jump-2026-12-01.md)
 screen_fade    = 0   ; 1 = event screen fade (0x0137F98C level / 0x0137F990 target / 0x0137F988 speed): the five _ftol speed calls (0x4CD25D, 0x4CD2A9, 0x4D08C8, 0x4D0A49, 0x4EE04E) return the stock 30 Hz speed x 30/rate (a fraction as a negative 8.8 value) and CALL 0x565CD0 at 0x4EFC07 goes to a DLL stepper that accumulates it (docs/validation/10-screen-fade-2026-12-01.md)
 knock          = 0   ; 1 = the window-knock jolt (0x010A57D0, read by the overlay 0x54C690 once per tick) held rate/30 ticks: CALL 0x55A0C0 at 0x54C6AC to a DLL wrapper, FILD at 0x54C703 reads the held value
@@ -185,16 +187,19 @@ quicksave      = 0   ; dev: save anywhere into [dev] quicksave_slot, free play o
 
 [osd]
 rate           = 0   ; 1 = after the rate key, a line in the top-right corner for ~2 s: "60 Hz" / "30 Hz", "60/30 Hz switch blocked during cutscene" (scene_lock, amber), "60 Hz after the menu"; see "On-screen message"
+quicksave      = 0   ; 1 = dev: after [keys] quicksave, "Saved to slot N" for ~2 s, or in amber why not ("Quick save refused: a menu is open"); see "Quick save"
 
 [dev]
 skip_intro     = 0   ; 1 = dev: boot to the title menu (0x42CCF1) and no attract movie (0x52A8AB); any tick rate
 quicksave_slot = 0   ; 1..30: the save slot [keys] quicksave writes (overwrites it); 0 = off
+quicksave_label = 0  ; 1 = dev: that slot's row in the save/load list reads "Quick save HH:MM" (site dev-quicksave-label; see "Quick save")
 
 [debug]
 watch1         = 0   ; hex address: F6 arms a hardware write watch on the main thread and logs the writers (observe only)
 watch2         = 0   ; a second address for the same watch
 exec1          = 0   ; hex address of a function: F6 also logs its callers and first two arguments (execute breakpoint)
 exec2          = 0   ; a second function
+crash_log      = 0   ; 1 = a vectored exception handler logs a crash in the exe (address, registers, code bytes, return addresses into the exe on the stack) to sh4_60fps.log, then lets the game crash as before (src/crashlog.c)
 watch_file     = 0   ; 1 = also arm the write watch while sh4_60fps_watch.txt (one or two hex addresses) exists in the game folder, and disarm and log the writers when it is removed; for heap addresses a script finds at run time (local/scripts-2026-12-01/stepwatch.py)
 trace1         = 0   ; hex address: log every change of this dword with time and tick (trace1..trace4, observe only)
 dialogue       = 0   ; 1 = log every subtitle line change / clear / re-arm and the line-script steps as "dlg:" (observe only)
@@ -293,7 +298,27 @@ through `0x408960`); the save screen's save-count bump `0x56F5F0` is skipped. On
 game state 6, no in-game menu (`0x0107BF54`, `0x0107BF58`), no look-at, no interaction lock,
 player state < 100, no event lock `0xFD5BB0`. It beeps OK when written and an error beep when
 refused or failed, and logs why. The slot is loaded from the title screen as usual
-(`docs/validation/10-quicksave-2026-12-01.md`).
+(`docs/validation/10-quicksave-2026-12-01.md`). With `[osd] quicksave = 1` (after 0.4.0) the
+outcome is also shown as an on-screen message (see below): "Saved to slot N", or in amber
+"Quick save refused: <reason>" (the logged reason: not in game, a menu is open, an
+interaction, an event or cutscene, ...), "Quick save failed: ..." when the writer faults or
+returns an error, and "Quick save off: no save slot set" when `[keys] quicksave` is set without
+`[dev] quicksave_slot` (no beep in that case, as before).
+
+With `[dev] quicksave_label = 1` (after 0.4.0) the slot's row in the save/load list reads
+"Quick save HH:MM" (local time of the quick save) instead of a place name. The list
+(`0x56FF20`) names a row by a place label, message `label + 0x12D` drawn by `CALL 0x50B580`
+at `0x5700C5`; the label comes from a place table (`0x56F760`) and is often wrong for a save
+made away from a save point. After a written quick save the key records the slot, its play time
+(slot header `+0x04`) and the time in `sh4_60fps_quicksave.txt` next to the DLL. The site
+`dev-quicksave-label` redirects that call to `quicksave_label_thunk`, which draws the text with
+the list's glyph drawer `0x559E70` (then `0x5573D0(0)`, as `0x50B580` does) only when the row is
+the recorded slot and its play time still matches; every other row, and a later normal save into
+the slot, goes to `0x50B580` as before. The DLL builds the glyph buffer itself in the
+proportional font the place names use (code `0x100 - c`, space 0, as the parser `0x5560F0`
+does after `\h`); plain text through `0x556730` came out in the larger fixed-width cells, and a
+raw lowercase `e` would end the string there. The save file is not changed, so the label
+disappears with the DLL or the key off.
 
 **On-screen message (0.4.0, `src/osd.c`).** With `[osd] rate = 1` the rate key shows a
 short line in the top-right corner for 2 s (the last 0.4 s fades out): the new rate ("60 Hz",
@@ -301,7 +326,10 @@ short line in the top-right corner for 2 s (the last 0.4 s fades out): the new r
 "60/30 Hz switch blocked during cutscene" when `[tick] scene_lock` ignores the key, or
 "60/30 Hz switch failed" when the loop does not use QPC. The toggle thread only stores the text
 (`osd_show`, under an SRW lock); the drawing happens on the render thread in the `Present` hook
-of `src/telemetry.c`, which wraps the device when `[osd] rate` is on even with telemetry off.
+of `src/telemetry.c`, which wraps the device when `[osd] rate` or `[osd] quicksave` is on even
+with telemetry off. `[osd] quicksave` uses the same box for the quick save key
+(`osd_show_quicksave`, called from `quicksave_on_frame` after `Present`, so it appears on the
+next frame); each key only gates its own messages, and a newer message replaces the one shown.
 Right before the game's `Present` (after its `EndScene`), `osd_draw` calls the device's own
 methods (the unwrapped vtable, so the replay recorders never see it):
 

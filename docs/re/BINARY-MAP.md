@@ -568,6 +568,24 @@ the player values from `docs/re/TICK-RATE.md` §5.2 and the stance trace
 | `0x56F370` | function | `(unused, step, slot)`: the save screen's slot writer; step 0, then 1 while it returns 1 (card check, buffer `0x4FC0E0` → `0x0107CD70` 0x5A30 bytes, header `0x4FC300`, write via `0x408960`) | `docs/validation/10-quicksave-2026-12-01.md` |
 | `0x4FC5B0` | function | Restores the game from the save buffer | decompiled |
 | `0x56F5F0` | function | Save-count bump of the save screen | decompiled |
+| `0x0107C1A0` | data | Card directory, 0x5E4 per card (`0x4FBCE0(card)` returns it): `+0x04` latest slot, `+0x20` 30 slot headers of 0x30 bytes | decompiled `0x4FC300`, `0x4FC3E0` |
+| header `+0x00` / `+0x02` | word | 7 = used slot / 1 | `0x4FC300`; list `0x56FF20` dims a slot with `+0x02` != 1 |
+| header `+0x04` | dword | `0x0107CD74` (play time; the list shows it as hh:mm via `0x4F7600`) | `0x56FF20` at `0x5700DD` |
+| header `+0x08` | 8 bytes | `0x401010(ptr)`, a stub that returns 0 and writes nothing (a console date, unused on PC?) | decompiled; readers not checked |
+| header `+0x10` | dword | Place label: `0x56F760` maps the place id `0x4D03C0()` through the pair table `0x69DB60` (ids 0..17, -1 end → 0); 0x12 when `0x013D1A54` != 0 (a cleared-game save: loading it opens a three-way choice, `0x571B40` state 100) | decompiled |
+| `0x56FF20` | function | Draws the save/load slot list; per row "NN." (`0x556730(str, 0x24, y)` + `0x559E70`), then the place name as message `label + 0x12D` (`CALL 0x50B580` at `0x5700C5`, ESI = header, EBP = slot), then the play time | disassembled; site `dev-quicksave-label` |
+| `0x556730` / `0x559E70` | functions | String drawer: `0x556730(ascii)` parses into one of four 0x100 glyph buffers (`0x5560F0`; `\h` = half-width, backslash codes, and a raw lowercase `e` is an end code, `CMP AL,0x65` at `0x556164`), `0x559E70(buffer, x, y)` draws it. Glyph codes below `0xE0` are the proportional font of the place names (`0x100 - c`, space 0, what the parser gives after `\h`); plain letters become fixed-width cells (`c + 0x13B`, `0x555CD0`). `0x50B580` calls `0x5573D0(0)` after its draw | disassembled; `docs/validation/11-quicksave-osd-2026-12-02.md` |
+
+### Holy Candle (2026-12-02, `[fixes] candle`, `[tick] flame`)
+
+| Address | Kind | Meaning | Evidence |
+|---|---|---|---|
+| `0x540110` | function | Place-candle action (called from `0x540320`, player action `0x539030`): when Henry's clip frame (`CALL 0x417F50` at `0x540245`) is 28 it places the candle, frees the hand candle and clears `0x010A40B0`; the next line passes `0x010A40B0` to `0x55C3B0`, which reads `[ptr + 0xE0]` | crash log, disassembled; `docs/validation/11-candle-2026-12-02.md` |
+| `0x010A40B0` | data | The candle held in Henry's hand (NULL once placed) | `0x540110` |
+| `0x53FAC0` | function | Draw callback of a placed candle (set by `0x53FDC0`): flame/glow through `0x545AE0(pos, draw+0xF4, ...)`, then `draw+0xF4 = 0x545A50(draw+0xF4 + 1)` (`CALL` at `0x53FCEB`); burn-down `draw+0xF0` advances by `0x55AE60` (seconds) | decompiled; site `tick-flame-candle-call` |
+| `0x545AE0` | function | Draws a flame: sprite `index % 48` from `0x6977A0`, glow `index % 3` from `0x697AA0` | decompiled |
+| `0x545A50` | function | Next flame frame: wraps the index with random jumps | decompiled |
+| `0x013D6E60` | data | 20 scene-flame entities; `0x508390` calls the step `0x5461D0` per tick (`CALL` at `0x508399`: glow `+0x10` += 1, flame `+0x14` = `0x545A50(+0x14 + 1)`), `0x5083E0` their draw `0x546200` | decompiled; site `tick-flame-scene-call` |
 
 ## Not proven
 

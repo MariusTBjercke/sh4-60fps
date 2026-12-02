@@ -1,6 +1,7 @@
 #include "patch.h"
 
 #include "log.h"
+#include "quicksave.h"
 
 #include <math.h>
 #include <stdio.h>
@@ -130,6 +131,54 @@ static __declspec(naked) void knock_width(void)
         mov g_knock_shown, eax
         mov eax, 0x0055A0C0
         jmp eax
+    }
+}
+
+/* [fixes] candle: replaces CALL 0x417F50 (clip frame of Henry's clip) at
+ * 0x540245 in the place-candle action 0x540110. That action places the candle
+ * when the frame equals 28, frees the candle held in the hand and clears
+ * 0x010A40B0. At 60 Hz a clip frame lasts two ticks, so the next tick matched
+ * again and passed the cleared pointer to 0x55C3B0, which read [0 + 0xE0].
+ * Once the hand candle is gone, report no frame so the match happens once. */
+typedef int(__cdecl *Sh4ClipFrameFn)(void *clip);
+static int __cdecl candle_place_frame(void *clip)
+{
+    if (*(void *volatile *)(uintptr_t)0x010A40B0u == NULL) {
+        return -1;
+    }
+    return ((Sh4ClipFrameFn)(uintptr_t)0x00417F50u)(clip);
+}
+
+/* [tick] flame: the flame and glow frames of the placed Holy Candle (draw
+ * 0x53FAC0, index at draw+0xF4) and of the scene flames 0x013D6E60 (step
+ * 0x5461D0: glow +0x10, flame +0x14) advance once per tick. A tick is held
+ * when frame x 30 / rate does not change, so they step 30 times a second.
+ * The wrappers read the rate, so they stay installed at 30 Hz too. */
+static int flame_hold(void)
+{
+    int32_t rate = *(volatile int32_t *)(uintptr_t)0x005D5248u;
+    uint32_t frame = *(volatile uint32_t *)(uintptr_t)0x013DC324u;
+    if (rate <= 30) {
+        return 0;
+    }
+    return ((unsigned long long)frame * 30u / (unsigned)rate) ==
+           ((unsigned long long)(frame - 1u) * 30u / (unsigned)rate);
+}
+
+typedef int(__cdecl *Sh4FlameNextFn)(int next);
+static int __cdecl flame_candle_next(int next)
+{
+    if (flame_hold()) {
+        return next - 1; /* the caller passed index + 1 */
+    }
+    return ((Sh4FlameNextFn)(uintptr_t)0x00545A50u)(next);
+}
+
+typedef void(__cdecl *Sh4FlameStepFn)(void *entity);
+static void __cdecl flame_scene_step(void *entity)
+{
+    if (!flame_hold()) {
+        ((Sh4FlameStepFn)(uintptr_t)0x005461D0u)(entity);
     }
 }
 
@@ -864,6 +913,21 @@ void patch_bind_operands(Sh4Site *sites, int count, int rate)
             imm = (uint32_t)((uintptr_t)&title_particle_fps - next);
             break;
         }
+        case SH4_OPERAND_CANDLE_FRAME_CALL: {
+            uintptr_t next = image_base() + site->rva + 4u;
+            imm = (uint32_t)((uintptr_t)&candle_place_frame - next);
+            break;
+        }
+        case SH4_OPERAND_FLAME_CANDLE_CALL: {
+            uintptr_t next = image_base() + site->rva + 4u;
+            imm = (uint32_t)((uintptr_t)&flame_candle_next - next);
+            break;
+        }
+        case SH4_OPERAND_FLAME_SCENE_CALL: {
+            uintptr_t next = image_base() + site->rva + 4u;
+            imm = (uint32_t)((uintptr_t)&flame_scene_step - next);
+            break;
+        }
         case SH4_OPERAND_KNOCK_WIDTH_CALL: {
             uintptr_t next = image_base() + site->rva + 4u;
             imm = (uint32_t)((uintptr_t)&knock_width - next);
@@ -896,6 +960,11 @@ void patch_bind_operands(Sh4Site *sites, int count, int rate)
         case SH4_OPERAND_SCENE_LERP_CALL: {
             uintptr_t next = image_base() + site->rva + 4u;
             imm = (uint32_t)((uintptr_t)&scene_lerp - next);
+            break;
+        }
+        case SH4_OPERAND_QUICKSAVE_LABEL_CALL: {
+            uintptr_t next = image_base() + site->rva + 4u;
+            imm = (uint32_t)((uintptr_t)&quicksave_label_thunk - next);
             break;
         }
         case SH4_OPERAND_SCENE_SLERP_CALL: {
@@ -1051,6 +1120,12 @@ static const char *knob_name(int knob)
         return "tick_dog_motion";
     case SH4_KNOB_TICK_DOG_ATTACK:
         return "tick_dog_attack";
+    case SH4_KNOB_CANDLE:
+        return "candle";
+    case SH4_KNOB_DEV_QUICKSAVE_LABEL:
+        return "dev_quicksave_label";
+    case SH4_KNOB_TICK_FLAME:
+        return "tick_flame";
     default:
         return "none";
     }

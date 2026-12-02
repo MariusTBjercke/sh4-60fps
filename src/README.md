@@ -18,6 +18,7 @@ src/
   d3d8_api.h      D3D8 vtable indices and thunk typedefs for the telemetry hooks
   telemetry.{c,h} per-frame CSV/meta, device vtable host, F11 MARK, chunked flush
   osd.{c,h}       [osd] rate: rate-key message, 5x7 font quads drawn from the Present hook
+  crashlog.{c,h}  [debug] crash_log: address, registers and stack return addresses of a crash in the exe
   interp.{c,h}    item 07 prototype: 60 presents with every other update skipped
   proxy.c         Direct3DCreate8, ValidateVertexShader, ValidatePixelShader, DebugSetMute
   enginefix.c     DllMain: log, hashes, ini, knob mapping, verify, telemetry start

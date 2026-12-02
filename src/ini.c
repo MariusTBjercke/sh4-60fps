@@ -119,6 +119,7 @@ void ini_defaults(Sh4Config *config)
     config->legacy_130 = 0;
     config->anim_fps = 30;
     config->window_look = 0;
+    config->candle = 0;
     config->tick_fade = 0;
     config->tick_gates = 0;
     config->tick_step_ramp = 0;
@@ -138,6 +139,7 @@ void ini_defaults(Sh4Config *config)
     config->tick_scene_speed = 0;
     config->tick_dog_motion = 0;
     config->tick_dog_attack = 0;
+    config->tick_flame = 0;
     config->tick_screen_fade = 0;
     config->tick_mouse = 0;
     config->input_mouse_look = 0;
@@ -152,8 +154,10 @@ void ini_defaults(Sh4Config *config)
     config->tick_menus = 0;
     config->tick_scene_lock = 0;
     config->osd_rate = 0;
+    config->osd_quicksave = 0;
     config->dev_skip_intro = 0;
     config->dev_quicksave_slot = 0;
+    config->dev_quicksave_label = 0;
     config->interp_camera = 0;
     config->interp_actors = 0;
     config->interp_replay = 0;
@@ -167,6 +171,7 @@ void ini_defaults(Sh4Config *config)
     config->debug_exec1 = 0;
     config->debug_exec2 = 0;
     config->debug_watch_file = 0;
+    config->debug_crash_log = 0;
     config->debug_dialogue = 0;
     config->debug_entities = 0;
     config->debug_cam = 0;
@@ -238,6 +243,10 @@ static void apply_key(Sh4Config *config, const char *section, const char *key,
             return;
         }
     } else if (_stricmp(section, "fixes") == 0) {
+        if (_stricmp(key, "candle") == 0) {
+            set_int(&config->candle, value, 0, 1, section, key, line);
+            return;
+        }
         if (_stricmp(key, "window_look") == 0) {
             set_int(&config->window_look, value, 0, 1, section, key, line);
             return;
@@ -295,6 +304,10 @@ static void apply_key(Sh4Config *config, const char *section, const char *key,
             set_int(&config->tick_anim_step, value, 0, 1, section, key, line);
             return;
         }
+        if (_stricmp(key, "flame") == 0) {
+            set_int(&config->tick_flame, value, 0, 1, section, key, line);
+            return;
+        }
         if (_stricmp(key, "dog_attack") == 0) {
             set_int(&config->tick_dog_attack, value, 0, 1, section, key, line);
             return;
@@ -338,6 +351,10 @@ static void apply_key(Sh4Config *config, const char *section, const char *key,
     } else if (_stricmp(section, "osd") == 0) {
         if (_stricmp(key, "rate") == 0) {
             set_int(&config->osd_rate, value, 0, 1, section, key, line);
+            return;
+        }
+        if (_stricmp(key, "quicksave") == 0) {
+            set_int(&config->osd_quicksave, value, 0, 1, section, key, line);
             return;
         }
     } else if (_stricmp(section, "input") == 0) {
@@ -399,6 +416,10 @@ static void apply_key(Sh4Config *config, const char *section, const char *key,
             set_int(&config->dev_quicksave_slot, value, 0, 30, section, key, line);
             return;
         }
+        if (_stricmp(key, "quicksave_label") == 0) {
+            set_int(&config->dev_quicksave_label, value, 0, 1, section, key, line);
+            return;
+        }
         if (_stricmp(key, "skip_intro") == 0) {
             set_int(&config->dev_skip_intro, value, 0, 1, section, key, line);
             return;
@@ -431,6 +452,10 @@ static void apply_key(Sh4Config *config, const char *section, const char *key,
         }
         if (_stricmp(key, "entities") == 0) {
             set_int(&config->debug_entities, value, 0, 1, section, key, line);
+            return;
+        }
+        if (_stricmp(key, "crash_log") == 0) {
+            set_int(&config->debug_crash_log, value, 0, 1, section, key, line);
             return;
         }
         if (_stricmp(key, "watch_file") == 0) {

@@ -27,6 +27,7 @@ typedef struct Sh4Config {
     int legacy_130;     /* 1 = legacy: patch the shared 1/30 constants to 1/60 */
     int anim_fps;       /* 30 or 60: the animation clip timebase (0x417DF0) */
     int window_look;    /* 1 = window-view crash fix (0x54FCB1) */
+    int candle;         /* 1 = Holy Candle crash fix: the place-candle action matches its clip frame once (0x540245) */
     int tick_fade;      /* 1 = halve the loop fade step at 60 Hz (0x41514A) */
     int tick_gates;     /* 1 = double the frame-gate masks at 60 Hz */
     int tick_step_ramp; /* 1 = halve the per-tick decrement of the player clip slow-down at 60 Hz */
@@ -49,6 +50,7 @@ typedef struct Sh4Config {
     int tick_move;      /* 1 = thresholds on the per-tick forward input and the weapon-ready step scaled to the tick rate */
     int tick_anim_step; /* 1 = clip steps in 30 Hz units, advanced by 30/rate (0x4192A0, 0x4184D0) */
     int tick_dog_attack;  /* 1 = the dogs' per-tick attack/evade rolls (rand() % 30/10/15/45 at 0x48FE31, 0x48DE3A, 0x48DEA3, 0x48DEE0) use a divisor x rate/30 */
+    int tick_flame;       /* 1 = candle and scene flame/glow frames (CALL 0x545A50 at 0x53FCEB, CALL 0x5461D0 at 0x508399) step 30/rate times per tick */
     int tick_dog_motion;  /* 1 = the dog mover 0x48CF30 moves its table distance x 30 / the current rate per tick (0x48CFC2, 0x48D21E) */
     int tick_scene_speed; /* 1 = the cutscene motion player steps 30 / the current rate frames per tick (0x560A6E) */
     int tick_scene_jump; /* 1 = the scene motion stream does not blend across a jump between two 30 Hz frames (0x5604DC, 0x5605FC) */
@@ -60,7 +62,9 @@ typedef struct Sh4Config {
     int tick_menus;     /* 1 = run the stock 30 Hz simulation while a menu state is active */
     int tick_scene_lock; /* 1 = the rate key is ignored while a cutscene plays (scene player frame 0x01076DC0 moving) */
     int osd_rate;       /* [osd] rate: 1 = show the new rate (or why it was refused) on screen for ~2 s after the rate key */
+    int osd_quicksave;  /* [osd] quicksave: 1 = show "Saved to slot N" (or why not) on screen for ~2 s after the quick save key */
     int dev_quicksave_slot; /* [dev] quicksave_slot: 1..30, 0 = off */
+    int dev_quicksave_label; /* [dev] quicksave_label: 1 = that slot's row in the save/load list reads Quick save HH:MM */
     int dev_skip_intro; /* 1 = dev: boot straight to the title menu, no attract movie */
 
     int interp_camera;
@@ -76,6 +80,7 @@ typedef struct Sh4Config {
     unsigned debug_watch2;  /* [debug] watch2: second address */
     unsigned debug_exec1;   /* [debug] exec1: function for the F6 call watch (0 = off) */
     unsigned debug_exec2;   /* [debug] exec2: second function */
+    int debug_crash_log;    /* [debug] crash_log: 1 = log address, registers and return addresses of a crash in the exe */
     int debug_watch_file;   /* [debug] watch_file: 1 = arm the write watch while sh4_60fps_watch.txt exists in the game folder */
     int debug_cam;          /* [debug] cam: 1 = log the third-person camera aim per tick while panning */
     int debug_entities;     /* [debug] entities: 1 = log moving entity slots once a second */

@@ -187,7 +187,9 @@ static const uint8_t kFont[95][7] = {
     ['z' - 32] = {0x00, 0x00, 0x1F, 0x02, 0x04, 0x08, 0x1F},
 };
 
-static int g_enabled;
+static int g_enabled;          /* drawing on: [osd] rate or [osd] quicksave */
+static int g_rate;
+static int g_quicksave;
 static void *g_dev[DEVICE_SLOTS];
 static int g_have_dev;
 static int g_failed;          /* a state block could not be made: drawing is off for the run */
@@ -197,11 +199,16 @@ static int g_warn;
 static ULONGLONG g_shown_at;  /* GetTickCount64 when the text was set; 0 = nothing to show */
 static Vertex g_vertices[OSD_MAX_QUADS * 6];
 
-void osd_configure(int enabled)
+void osd_configure(int rate, int quicksave)
 {
-    g_enabled = enabled ? 1 : 0;
-    if (g_enabled) {
+    g_rate = rate ? 1 : 0;
+    g_quicksave = quicksave ? 1 : 0;
+    g_enabled = g_rate || g_quicksave;
+    if (g_rate) {
         log_line(0, "osd: rate key message on (%u ms, top right)", OSD_SHOW_MS);
+    }
+    if (g_quicksave) {
+        log_line(0, "osd: quick save key message on (%u ms, top right)", OSD_SHOW_MS);
     }
 }
 
@@ -219,7 +226,7 @@ void osd_install(void **original_vtable)
     g_have_dev = 1;
 }
 
-void osd_show(const char *text, int warn)
+static void show(const char *text, int warn)
 {
     if (!g_enabled || text == NULL) {
         return;
@@ -229,6 +236,20 @@ void osd_show(const char *text, int warn)
     g_warn = warn;
     g_shown_at = GetTickCount64();
     ReleaseSRWLockExclusive(&g_lock);
+}
+
+void osd_show(const char *text, int warn)
+{
+    if (g_rate) {
+        show(text, warn);
+    }
+}
+
+void osd_show_quicksave(const char *text, int warn)
+{
+    if (g_quicksave) {
+        show(text, warn);
+    }
 }
 
 static const uint8_t *glyph(char c)
