@@ -688,6 +688,8 @@ static void poll_scene(void)
     static uint32_t last_frame_bits;
     static uint32_t last_tick;
     static uint32_t quiet = SCENE_QUIET;
+    static float loop_end;
+    static int in_loop;
     uint32_t frame_bits = 0;
     uint32_t tick = 0;
     int in_scene;
@@ -704,13 +706,34 @@ static void poll_scene(void)
         last_frame_bits = frame_bits; /* first sample: nothing to compare yet */
     }
     if (frame_bits != last_frame_bits) {
+        float now_frame, was_frame;
+        memcpy(&now_frame, &frame_bits, sizeof now_frame);
+        memcpy(&was_frame, &last_frame_bits, sizeof was_frame);
+        /* A scene that starts over is a loop if it ran to the same end frame
+         * as the run before it: an ambient scene in normal play (world 3
+         * scene 6 loops one of 86 frames while the player walks around).
+         * A drop at any other frame is a new scene. */
+        if (quiet < SCENE_QUIET && now_frame + 2.0f < was_frame) {
+            int same_end = loop_end > 0.0f && was_frame > loop_end - 3.0f && was_frame < loop_end + 3.0f;
+            if (same_end != in_loop) {
+                in_loop = same_end;
+                log_line(0, "tick: %s at frame %u (scene ran to %.1f)",
+                         same_end ? "looping scene, rate key allowed" : "new scene", tick,
+                         (double)was_frame);
+            }
+            loop_end = was_frame;
+        }
         quiet = 0;
     } else if (!g_in_menu && quiet < SCENE_QUIET) {
         quiet += tick - last_tick < SCENE_QUIET ? tick - last_tick : SCENE_QUIET;
+        if (quiet >= SCENE_QUIET) {
+            in_loop = 0;
+            loop_end = 0.0f;
+        }
     }
     last_frame_bits = frame_bits;
     last_tick = tick;
-    in_scene = quiet < SCENE_QUIET;
+    in_scene = quiet < SCENE_QUIET && !in_loop;
     if (in_scene != g_in_scene) {
         g_in_scene = in_scene;
         log_line(0, "tick: cutscene %s at frame %u", in_scene ? "running" : "ended", tick);

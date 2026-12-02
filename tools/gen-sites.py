@@ -172,6 +172,7 @@ OPERANDS = {
     "flame_scene_call": "SH4_OPERAND_FLAME_SCENE_CALL",
     "ghost_roll_call": "SH4_OPERAND_GHOST_ROLL_CALL",
     "voice_position_call": "SH4_OPERAND_VOICE_POSITION_CALL",
+    "flame_entity_jmp": "SH4_OPERAND_FLAME_ENTITY_JMP",
 }
 OPERAND_ENUM = (
     "typedef enum Sh4Operand {\n"

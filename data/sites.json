@@ -2723,6 +2723,43 @@
       "confidence": "verified",
       "evidence": "docs/validation/11-wall-attack-2026-12-02.md",
       "note": "Wall enemy (update 0x49D0C0, state table 0x616980), hiding state 2 0x49D270. sub-state 1, otherwise: rand < 0.003 per tick -> state 3 or 5 (the 0.5 choice at 0x49D411 is made once and stays stock). 0x4215D0 is rand()/RAND_MAX in [0, 1). A roll made every tick comes up twice as often per second at 60 Hz; the ghosts' wrapper scales the value by rate/30 so p becomes p x 30/rate per tick, the stock chance per second."
+    },
+    {
+      "id": "tick-flame-entity-jmp-op",
+      "title": "Flame step 0x5461D0 entry: MOV opcode 8B -> JMP E9 (with tick-flame-entity-jmp)",
+      "section": ".text",
+      "rva": "0x1461D0",
+      "va": "0x5461D0",
+      "file_offset": "0x1453D0",
+      "width": 1,
+      "original": "8B",
+      "patched": "E9",
+      "kind": "code",
+      "knob": "tick_flame",
+      "signature": "90 90 90 90 90 90 90 90 90 90 8B 44 24 04 56 8B B0 08 04 00 00 8B 4E 10 8B 46 14 41 40 50 89 4E 10 89 46 14 E8",
+      "signature_offset": 10,
+      "confidence": "verified",
+      "evidence": "docs/validation/11-flame-entity-2026-12-02.md",
+      "note": "0x5461D0 (flame step: draw+0x10 += 1 glow frame, draw+0x14 = 0x545A50(draw+0x14 + 1) flame frame) is also the update callback of flame entities in the entity slots (10 candles at the rock, world 3 scene 6: slots 5-14, callback 0x5461D0, called every tick by the slot walker 0x553850, not through 0x508399). Its first five bytes MOV EAX,[ESP+4]; PUSH ESI become JMP rel32 to a DLL stub that returns on ticks where frame x 30 / rate does not change and otherwise runs those two instructions and goes on at 0x5461D5. The opcode byte and the rel32 are two sites with the same knob."
+    },
+    {
+      "id": "tick-flame-entity-jmp",
+      "title": "Flame step 0x5461D0 entry: rel32 of the JMP to the DLL stub that holds the flame step 30/rate",
+      "section": ".text",
+      "rva": "0x1461D1",
+      "va": "0x5461D1",
+      "file_offset": "0x1453D1",
+      "width": 4,
+      "original": "44 24 04 56",
+      "patched": "00 00 00 00",
+      "dll_operand": "flame_entity_jmp",
+      "kind": "call",
+      "knob": "tick_flame",
+      "signature": "90 90 90 90 90 90 90 90 90 90 8B 44 24 04 56 8B B0 08 04 00 00 8B 4E 10 8B 46 14 41 40 50 89 4E 10 89 46 14 E8",
+      "signature_offset": 11,
+      "confidence": "verified",
+      "evidence": "docs/validation/11-flame-entity-2026-12-02.md",
+      "note": "0x5461D0 (flame step: draw+0x10 += 1 glow frame, draw+0x14 = 0x545A50(draw+0x14 + 1) flame frame) is also the update callback of flame entities in the entity slots (10 candles at the rock, world 3 scene 6: slots 5-14, callback 0x5461D0, called every tick by the slot walker 0x553850, not through 0x508399). Its first five bytes MOV EAX,[ESP+4]; PUSH ESI become JMP rel32 to a DLL stub that returns on ticks where frame x 30 / rate does not change and otherwise runs those two instructions and goes on at 0x5461D5. The opcode byte and the rel32 are two sites with the same knob."
     }
   ]
 }

@@ -11,6 +11,14 @@
   themselves, 10 % to strike when the player is 360–700 units away, 0.3 % otherwise. The roll
   goes through the ghosts' wrapper, so the chance per second is the stock one. The time they
   stay out (state 3) is already counted in seconds.
+- `[tick] flame` (new sites `tick-flame-entity-jmp-op`, `tick-flame-entity-jmp`;
+  `docs/validation/11-flame-entity-2026-12-02.md`): candles that are entities of their own (the
+  row of candles at the rock in world 3) still flickered twice as fast at 60 Hz, because the slot
+  walker calls the flame step `0x5461D0` directly and the fix only held its call at `0x508399`.
+  The function itself now starts with a jump to the hold, so every caller is covered.
+- `[tick] scene_lock`: a short scene that loops while the player walks around (at the rock in
+  world 3) kept F7 blocked as if a cutscene were playing. A scene that starts over at the same
+  end frame as its previous run now counts as a loop and does not block the key.
 
 ## [0.5.1] - 2026-12-02
 

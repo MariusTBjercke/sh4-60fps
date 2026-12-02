@@ -215,6 +215,27 @@ static void __cdecl flame_scene_step(void *entity)
     }
 }
 
+/* The flame step 0x5461D0 is also the update callback of flame entities in
+ * the entity slots (the candles at the rock in world 3 scene 6), which the
+ * slot walker 0x553850 calls directly every tick. Its first five bytes
+ * (MOV EAX,[ESP+4]; PUSH ESI) become a JMP here: on a held tick it returns
+ * at once, otherwise it runs those two instructions and goes on at
+ * 0x5461D5. ECX is free: 0x5461DB loads it. */
+static __declspec(naked) void flame_entity_entry(void)
+{
+    __asm {
+        call flame_hold
+        test eax, eax
+        jz run
+        ret
+    run:
+        mov eax, dword ptr [esp + 4]
+        push esi
+        mov ecx, 0x005461D5
+        jmp ecx
+    }
+}
+
 /* Pulls the playhead back so that the stepper's own `+0x34 += +0x38`
  * nets step x 30/rate. The remainder of the division is spread over ticks
  * with the frame counter, so the long-run speed is exact. Only above 30 Hz. */
@@ -969,6 +990,11 @@ void patch_bind_operands(Sh4Site *sites, int count, int rate)
         case SH4_OPERAND_FLAME_SCENE_CALL: {
             uintptr_t next = image_base() + site->rva + 4u;
             imm = (uint32_t)((uintptr_t)&flame_scene_step - next);
+            break;
+        }
+        case SH4_OPERAND_FLAME_ENTITY_JMP: {
+            uintptr_t next = image_base() + site->rva + 4u;
+            imm = (uint32_t)((uintptr_t)&flame_entity_entry - next);
             break;
         }
         case SH4_OPERAND_KNOCK_WIDTH_CALL: {

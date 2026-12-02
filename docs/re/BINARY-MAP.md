@@ -601,6 +601,14 @@ the player values from `docs/re/TICK-RATE.md` §5.2 and the stance trace
 | `0x539156`–`0x5391C4` | code | Life drain in the player tick `0x539030`: `0x010A1E90` += 1/fps (`0x55AE60`); at 5.0 s it resets and calls `0x52D0B0` with fps × the per-tick drain × 5 (capped at 50). Seconds-based: owner's report shows drops 5 s apart at both rates | disassembly; report 2026-12-02 16:08:57 |
 | `0x52D1D0`, `0x52D290` | functions | Heal by an amount / by an item (capped at `0x010A0F4C`) | decompiled |
 
+### Flame entities and looping scenes (2026-12-02, `[tick] flame`, `[tick] scene_lock`)
+
+| Address | Kind | Meaning | Evidence |
+|---|---|---|---|
+| `0x5461D0` | function | Flame step (`draw+0x10` += 1 glow, `draw+0x14` = `0x545A50(+0x14 + 1)` flame). Besides the call at `0x508399` it is an entity update callback: 10 candle slots (5–14) at the rock in world 3 scene 6, called by the slot walker `0x553850`; the pointer `D0 61 54 00` is in 58 places in the data (`0x664590`…`0x67E228`). Entry sites `tick-flame-entity-jmp-op`/`tick-flame-entity-jmp` | slot scan; byte search |
+| `0x546200` | function | Flame draw: `0x545AE0(draw, +0x14, +0x10, 0x80, …)` | decompiled |
+| `0x4F2BB0` | function | Runs the scene motion player `0x560860(0x01076CE0)` while `0x4F22A0() == 0`; at the last frame either restarts the scene in `0x010775E0` or ends it (`0x4F26F0`). In world 3 scene 6 a scene of ~89 frames loops during normal play | decompiled; live read of `0x01076DC0` |
+
 ### World 2 wall enemies (2026-12-02, `[tick] wall_attack`)
 
 The enemies that come out of the walls along the escalator (world 2, scene 13).
