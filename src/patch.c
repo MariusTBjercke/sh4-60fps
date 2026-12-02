@@ -343,6 +343,27 @@ static void __cdecl scene_slerp(float *out, const float *a, const float *b, floa
     ((GameBlendFn)(uintptr_t)0x0041C370u)(out, a, b, frac);
 }
 
+/* Replaces CALL 0x41C6C0 at 0x56067C in the scene channel type 13 blend
+ * 0x560660, reached when the scene's header version (0x012E7C70, set by
+ * 0x5607F0) is 1 or more; with version 0, 0x560310 maps type 13 to 0x80, the
+ * path above. 0x41C6C0 takes int16 quaternions (x 1/32768) and calls the same
+ * slerp 0x421D70. Found by the wrapped-call audit (docs/local/, 2026-12-02). */
+typedef void(__cdecl *GameBlend16Fn)(float *out, const int16_t *a, const int16_t *b, float frac);
+static void __cdecl scene_slerp16(float *out, const int16_t *a, const int16_t *b, float frac)
+{
+    if (frac != 0.0f && scene_fast()) {
+        float dot = ((float)a[0] * b[0] + (float)a[1] * b[1] + (float)a[2] * b[2] +
+                     (float)a[3] * b[3]) * (1.0f / (32768.0f * 32768.0f));
+        if (dot < 0.0f) {
+            dot = -dot;
+        }
+        if (dot < SCENE_JUMP_COS) {
+            frac = 0.0f;
+        }
+    }
+    ((GameBlend16Fn)(uintptr_t)0x0041C6C0u)(out, a, b, frac);
+}
+
 /* [tick] screen_fade: the event screen fade (level 0x0137F98C, target
  * 0x0137F990, integer speed 0x0137F988, 0..0x80; set by 0x565CB0, stepped once
  * per tick by 0x565CD0 from 0x4EFC07). Script fades compute the speed as
@@ -1039,6 +1060,11 @@ void patch_bind_operands(Sh4Site *sites, int count, int rate)
         case SH4_OPERAND_SCENE_SLERP_CALL: {
             uintptr_t next = image_base() + site->rva + 4u;
             imm = (uint32_t)((uintptr_t)&scene_slerp - next);
+            break;
+        }
+        case SH4_OPERAND_SCENE_SLERP16_CALL: {
+            uintptr_t next = image_base() + site->rva + 4u;
+            imm = (uint32_t)((uintptr_t)&scene_slerp16 - next);
             break;
         }
         case SH4_OPERAND_FADE_STEP_CALL: {

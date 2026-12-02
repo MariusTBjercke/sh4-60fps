@@ -19,6 +19,10 @@
 - `[tick] scene_lock`: a short scene that loops while the player walks around (at the rock in
   world 3) kept F7 blocked as if a cutscene were playing. A scene that starts over at the same
   end frame as its previous run now counts as a loop and does not block the key.
+- `[tick] scene_jump` (new site `tick-scene-jump-rot16`): scenes whose header version is 1 or
+  more blend rotation channel type 13 through `0x560660` → `0x41C6C0` (int16 quaternions), a
+  path the jump guard did not cover, so a camera cut there could be drawn halfway for one frame
+  at 60 Hz. Found by an audit of the call sites the fixes redirect; not yet seen in game.
 
 ## [0.5.1] - 2026-12-02
 

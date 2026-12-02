@@ -2760,6 +2760,25 @@
       "confidence": "verified",
       "evidence": "docs/validation/11-flame-entity-2026-12-02.md",
       "note": "0x5461D0 (flame step: draw+0x10 += 1 glow frame, draw+0x14 = 0x545A50(draw+0x14 + 1) flame frame) is also the update callback of flame entities in the entity slots (10 candles at the rock, world 3 scene 6: slots 5-14, callback 0x5461D0, called every tick by the slot walker 0x553850, not through 0x508399). Its first five bytes MOV EAX,[ESP+4]; PUSH ESI become JMP rel32 to a DLL stub that returns on ticks where frame x 30 / rate does not change and otherwise runs those two instructions and goes on at 0x5461D5. The opcode byte and the rel32 are two sites with the same knob."
+    },
+    {
+      "id": "tick-scene-jump-rot16",
+      "title": "Scene channel type 13: CALL 0x41C6C0 (int16 quaternion slerp) at 0x56067C to a DLL wrapper that blends with frac 0 across a jump of more than 60 degrees",
+      "section": ".text",
+      "rva": "0x16067D",
+      "va": "0x56067D",
+      "file_offset": "0x15F87D",
+      "width": 4,
+      "original": "3F C0 EB FF",
+      "patched": "00 00 00 00",
+      "dll_operand": "scene_slerp16_call",
+      "kind": "call",
+      "knob": "tick_scene_jump",
+      "signature": "8B 45 14 8B 4D 10 8B 55 0C 56 57 50 51 52 8D 44 24 1C 50 E8 ?? ?? ?? ?? 83 C4 10 E8 97 0F F9 FF 85 C0 74 2E",
+      "signature_offset": 20,
+      "confidence": "candidate",
+      "evidence": "docs/re/BINARY-MAP.md",
+      "note": "0x560660 is entry 13 of the scene channel table 0x699C48 (used by 0x560310 when the scene header version 0x012E7C70, set by 0x5607F0 from header +2, is >= 1; version 0 maps ids > 12 to 0x80+). It calls 0x41C6C0(out, short a[4], short b[4], frac), which scales by 1/32768 and calls the slerp 0x421D70, the same body as tick-scene-jump-rot's 0x41C370. Without this site a camera cut on a type-13 channel is drawn halfway for one tick at 60 Hz. Found by the wrapped-call audit 2026-12-02; not yet seen in game."
     }
   ]
 }
