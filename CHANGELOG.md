@@ -1,5 +1,17 @@
 # Changelog
 
+## [Unreleased]
+
+### Fixed
+
+- `[tick] wall_attack` (on in the shipped ini; new sites `tick-wall-roll-*`;
+  `docs/validation/11-wall-attack-2026-12-02.md`): the enemies that come
+  out of the walls in world 2 (update `0x49D0C0`) left their hiding state about twice as often
+  at 60 Hz. While hidden (state 2, `0x49D270`) they roll `0x4215D0` every frame: 1 % to show
+  themselves, 10 % to strike when the player is 360–700 units away, 0.3 % otherwise. The roll
+  goes through the ghosts' wrapper, so the chance per second is the stock one. The time they
+  stay out (state 3) is already counted in seconds.
+
 ## [0.5.1] - 2026-12-02
 
 ### Fixed

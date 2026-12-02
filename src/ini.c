@@ -142,6 +142,7 @@ void ini_defaults(Sh4Config *config)
     config->tick_flame = 0;
     config->tick_ghost_attack = 0;
     config->tick_voice_sync = 0;
+    config->tick_wall_attack = 0;
     config->tick_screen_fade = 0;
     config->tick_mouse = 0;
     config->input_mouse_look = 0;
@@ -308,6 +309,10 @@ static void apply_key(Sh4Config *config, const char *section, const char *key,
         }
         if (_stricmp(key, "voice_sync") == 0) {
             set_int(&config->tick_voice_sync, value, 0, 1, section, key, line);
+            return;
+        }
+        if (_stricmp(key, "wall_attack") == 0) {
+            set_int(&config->tick_wall_attack, value, 0, 1, section, key, line);
             return;
         }
         if (_stricmp(key, "ghost_attack") == 0) {

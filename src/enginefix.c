@@ -51,6 +51,7 @@ typedef struct KnobState {
     int dog_attack;   /* the dogs' per-tick attack/evade rolls keep their chance per second */
     int flame;        /* candle and scene flames animate at their 30 Hz speed */
     int ghost_attack; /* the ghosts' per-tick rolls keep their chance per second */
+    int wall_attack;  /* the wall enemies' per-tick rolls keep their chance per second */
     int voice_sync;   /* subtitles synced to a voice follow its real play position */
     int candle;       /* the place-candle action places it once (0x540110) */
     int scene_speed;  /* the cutscene motion player steps 30 / the current rate frames per tick */
@@ -126,6 +127,8 @@ static int site_enabled(const Sh4Site *site, const KnobState *knobs)
         return knobs->flame;
     case SH4_KNOB_TICK_GHOST_ATTACK:
         return knobs->ghost_attack;
+    case SH4_KNOB_TICK_WALL_ATTACK:
+        return knobs->wall_attack;
     case SH4_KNOB_TICK_VOICE_SYNC:
         return knobs->voice_sync;
     case SH4_KNOB_CANDLE:
@@ -220,7 +223,7 @@ static void resolve_knobs(const Sh4Config *config, KnobState *knobs, int *effect
             config->tick_mouse || config->tick_move || config->tick_knock || config->tick_anim_step ||
             config->tick_screen_fade || config->tick_scene_jump ||
             config->tick_scene_speed || config->tick_dog_motion || config->tick_dog_attack ||
-            config->tick_flame || config->tick_ghost_attack ||
+            config->tick_flame || config->tick_ghost_attack || config->tick_wall_attack ||
             config->tick_voice_sync) {
             log_warn("knobs: [tick] keys ignored at present_fps=30");
         }
@@ -256,6 +259,7 @@ static void resolve_knobs(const Sh4Config *config, KnobState *knobs, int *effect
     knobs->dog_attack = (knobs->fps_global && config->tick_dog_attack) ? 1 : 0;
     knobs->flame = (knobs->fps_global && config->tick_flame) ? 1 : 0;
     knobs->ghost_attack = (knobs->fps_global && config->tick_ghost_attack) ? 1 : 0;
+    knobs->wall_attack = (knobs->fps_global && config->tick_wall_attack) ? 1 : 0;
     knobs->voice_sync = (knobs->fps_global && config->tick_voice_sync) ? 1 : 0;
     knobs->mouse = (knobs->fps_global && config->tick_mouse) ? 1 : 0;
     knobs->mouse_look = config->input_mouse_look ? 1 : 0;
@@ -267,9 +271,9 @@ static void resolve_knobs(const Sh4Config *config, KnobState *knobs, int *effect
     *effective_fps = knobs->fps_global ? 60 : 30;
 
     log_line(0, "knobs: present=%d fps_global=%d legacy_130=%d anim=%d window=%d fade=%d gates=%d "
-                "step_ramp=%d fp_bob=%d dialogue=%d eye=%d hp_bar=%d turn=%d clip_time=%d title=%d street=%d peephole=%d move=%d knock=%d anim_step=%d scene_jump=%d scene_speed=%d dog_motion=%d dog_attack=%d flame=%d ghost_attack=%d voice_sync=%d screen_fade=%d mouse=%d interp=%d", knobs->present, knobs->fps_global,
+                "step_ramp=%d fp_bob=%d dialogue=%d eye=%d hp_bar=%d turn=%d clip_time=%d title=%d street=%d peephole=%d move=%d knock=%d anim_step=%d scene_jump=%d scene_speed=%d dog_motion=%d dog_attack=%d flame=%d ghost_attack=%d wall_attack=%d voice_sync=%d screen_fade=%d mouse=%d interp=%d", knobs->present, knobs->fps_global,
              knobs->legacy_130, knobs->anim, knobs->window, knobs->fade, knobs->gates,
-             knobs->step_ramp, knobs->fp_bob, knobs->dialogue, knobs->eye, knobs->hp_bar, knobs->turn, knobs->clip_time, knobs->title, knobs->street, knobs->peephole, knobs->move, knobs->knock, knobs->anim_step, knobs->scene_jump, knobs->scene_speed, knobs->dog_motion, knobs->dog_attack, knobs->flame, knobs->ghost_attack, knobs->voice_sync, knobs->screen_fade, knobs->mouse, knobs->interp);
+             knobs->step_ramp, knobs->fp_bob, knobs->dialogue, knobs->eye, knobs->hp_bar, knobs->turn, knobs->clip_time, knobs->title, knobs->street, knobs->peephole, knobs->move, knobs->knock, knobs->anim_step, knobs->scene_jump, knobs->scene_speed, knobs->dog_motion, knobs->dog_attack, knobs->flame, knobs->ghost_attack, knobs->wall_attack, knobs->voice_sync, knobs->screen_fade, knobs->mouse, knobs->interp);
     if (config->tick_clip_time && !knobs->anim) {
         log_warn("knobs: [tick] clip_time=1 ignored because anim_fps is not 60 (clip frames are "
                  "only 1/30 s with the animation timebase fix)");
@@ -386,9 +390,9 @@ static void on_process_attach(HINSTANCE instance)
                 "experimental=%d", config.present_fps, config.fps_global, config.legacy_130,
              config.anim_fps, config.match_dt, config.experimental);
     log_line(0, "ini: fixes.window_look=%d tick.fade=%d tick.gates=%d tick.step_ramp=%d "
-                "tick.fp_bob=%d tick.dialogue=%d tick.eye=%d tick.hp_bar=%d tick.turn=%d tick.clip_time=%d tick.title=%d tick.street=%d tick.peephole=%d tick.move=%d tick.knock=%d tick.anim_step=%d tick.scene_jump=%d tick.scene_speed=%d tick.dog_motion=%d tick.dog_attack=%d tick.flame=%d tick.ghost_attack=%d tick.voice_sync=%d tick.screen_fade=%d tick.mouse=%d tick.menus=%d tick.scene_lock=%d dev.skip_intro=%d",
+                "tick.fp_bob=%d tick.dialogue=%d tick.eye=%d tick.hp_bar=%d tick.turn=%d tick.clip_time=%d tick.title=%d tick.street=%d tick.peephole=%d tick.move=%d tick.knock=%d tick.anim_step=%d tick.scene_jump=%d tick.scene_speed=%d tick.dog_motion=%d tick.dog_attack=%d tick.flame=%d tick.ghost_attack=%d tick.wall_attack=%d tick.voice_sync=%d tick.screen_fade=%d tick.mouse=%d tick.menus=%d tick.scene_lock=%d dev.skip_intro=%d",
              config.window_look, config.tick_fade, config.tick_gates, config.tick_step_ramp,
-             config.tick_fp_bob, config.tick_dialogue, config.tick_eye, config.tick_hp_bar, config.tick_turn, config.tick_clip_time, config.tick_title, config.tick_street, config.tick_peephole, config.tick_move, config.tick_knock, config.tick_anim_step, config.tick_scene_jump, config.tick_scene_speed, config.tick_dog_motion, config.tick_dog_attack, config.tick_flame, config.tick_ghost_attack, config.tick_voice_sync, config.tick_screen_fade, config.tick_mouse, config.tick_menus, config.tick_scene_lock, config.dev_skip_intro);
+             config.tick_fp_bob, config.tick_dialogue, config.tick_eye, config.tick_hp_bar, config.tick_turn, config.tick_clip_time, config.tick_title, config.tick_street, config.tick_peephole, config.tick_move, config.tick_knock, config.tick_anim_step, config.tick_scene_jump, config.tick_scene_speed, config.tick_dog_motion, config.tick_dog_attack, config.tick_flame, config.tick_ghost_attack, config.tick_wall_attack, config.tick_voice_sync, config.tick_screen_fade, config.tick_mouse, config.tick_menus, config.tick_scene_lock, config.dev_skip_intro);
     log_line(0, "ini: interp.camera=%d interp.actors=%d interp.replay=%d interp.blend=%d "
                 "interp.redraw_targets=%d telemetry.csv=%d "
                 "telemetry.flush_frames=%d telemetry.census=%d",

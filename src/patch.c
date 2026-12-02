@@ -1173,6 +1173,8 @@ static const char *knob_name(int knob)
         return "tick_ghost_attack";
     case SH4_KNOB_TICK_VOICE_SYNC:
         return "tick_voice_sync";
+    case SH4_KNOB_TICK_WALL_ATTACK:
+        return "tick_wall_attack";
     default:
         return "none";
     }

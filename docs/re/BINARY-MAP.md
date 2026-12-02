@@ -601,6 +601,19 @@ the player values from `docs/re/TICK-RATE.md` §5.2 and the stance trace
 | `0x539156`–`0x5391C4` | code | Life drain in the player tick `0x539030`: `0x010A1E90` += 1/fps (`0x55AE60`); at 5.0 s it resets and calls `0x52D0B0` with fps × the per-tick drain × 5 (capped at 50). Seconds-based: owner's report shows drops 5 s apart at both rates | disassembly; report 2026-12-02 16:08:57 |
 | `0x52D1D0`, `0x52D290` | functions | Heal by an amount / by an item (capped at `0x010A0F4C`) | decompiled |
 
+### World 2 wall enemies (2026-12-02, `[tick] wall_attack`)
+
+The enemies that come out of the walls along the escalator (world 2, scene 13).
+
+| Address | Kind | Meaning | Evidence |
+|---|---|---|---|
+| `0x49D0C0` | function | Wall enemy update callback (21 slots, 5–25, in world 2 scene 13) | `entlog.py` per-tick log `local/wallmen-2026-12-02.csv` |
+| `0x49C030` | function | Runs the state handler `0x616980[slot+0x410]`, then fades `+0x04` by dt (`0x45E890`) | decompiled |
+| `0x616980` | table | State handlers: 0 `0x49C0F0`, 1 `0x49C250`, 2 `0x49D270`, 3 `0x49D4C0`, 4 `0x49D9A0`, 5 `0x49DC50`, 6 `0x49DD50`, 7 `0x49DF30`, 8 `0x49E050`, … (2, 3 and 6 were not functions in Ghidra; created) | memory |
+| `0x49D270` | function | State 2, hidden in the wall. Every tick: sub-state 2 (player out of reach) `rand < 0.01` → state 3 (`0x49D305`); sub-state 1: player < 360 units → 5; 360–700 and `rand < 0.1` (`0x49D3E0`) → 4 if `0x49C960`, else 5; otherwise `rand < 0.003` (`0x49D3FF`) → then a single `rand < 0.5` (`0x49D411`) picks 3 or 5. Log: state 2 lasted median 0.83 s at 60 Hz, 1.37 s at 30 Hz. Sites `tick-wall-roll-*` | disassembly |
+| `0x49D4C0` | function | State 3, out of the wall: timer `+0x00` -= dt (`0x45E890`), seconds-based; log median 6.1 s at 60 Hz, 6.0 s at 30 Hz | decompiled; log |
+| `0x49E050`, `0x49C9E0` | functions | State 8 and a hit reaction: their rolls are made once per event, not per tick | decompiled |
+
 ### Voice-synced subtitles: the apartment radio (2026-12-02, `[tick] voice_sync`)
 
 | Address | Kind | Meaning | Evidence |
