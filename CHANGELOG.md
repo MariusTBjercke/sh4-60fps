@@ -1,6 +1,6 @@
 # Changelog
 
-## [Unreleased]
+## [0.5.0] - 2026-12-02
 
 ### Added
 
@@ -10,7 +10,7 @@
   "Quick save failed: ...", "Quick save off: no save slot set"). The beeps stay.
 - `[dev] quicksave_label` (developer, off in the shipped ini; new site `dev-quicksave-label`):
   the quick save slot's row in the save/load list reads "Quick save HH:MM" (the time of the
-  quick save) instead of a place name, which was often wrong away from a save point. The time is
+  quick save, in the place names' font) instead of a place name, which was often wrong away from a save point. The time is
   kept in `sh4_60fps_quicksave.txt` next to the DLL; the save file is not changed.
 - `[debug] crash_log` (developer): on a fatal exception inside the game's code, the log gets the
   address, registers, code bytes and the return addresses found on the stack (at most 3 blocks
@@ -18,10 +18,12 @@
 
 ### Fixed
 
-- `[fixes] candle` (new site `fix-candle-place-frame-call`): the game crashed when Henry set down
+- `[fixes] candle` (on in the shipped ini; new site `fix-candle-place-frame-call`;
+  `docs/validation/11-candle-2026-12-02.md`): the game crashed when Henry set down
   a Holy Candle at 60 Hz. The place-candle action checks for clip frame 28; a clip frame lasts two
   ticks at 60 Hz, so it placed the candle a second time with the hand candle already freed.
-- `[tick] flame` (new sites `tick-flame-candle-call`, `tick-flame-scene-call`): the flame and the
+- `[tick] flame` (on in the shipped ini; new sites `tick-flame-candle-call`,
+  `tick-flame-scene-call`; `docs/validation/11-flame-2026-12-02.md`): the flame and the
   blinking glow of a placed Holy Candle, and the scene flames that use the same sprites, animated
   twice as fast at 60 Hz. Their frame now steps 30 times a second at any rate.
 

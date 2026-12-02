@@ -52,7 +52,7 @@ kept locally in `docs/local/` (git-ignored).
 
 What 0.1.0 contains (each item has its evidence in `docs/validation/`):
 
-- **Proxy and patch engine** (items 02–04): chains to `d3d8_upstream.dll`, verifies 130 sites from
+- **Proxy and patch engine** (items 02–04): chains to `d3d8_upstream.dll`, verifies 134 sites from
   `data/sites.json` by bytes, logs every decision; per-frame telemetry (`[telemetry]`).
 - **True 60 Hz simulation, strategy A** (item 09, `docs/re/TICK-RATE.md`): scheduler 60 Hz,
   `dt = 1/60`, the animation timebase, the shared `1/30` untouched. Owner-verified: steady 60 Hz,
@@ -92,6 +92,12 @@ What 0.1.0 contains (each item has its evidence in `docs/validation/`):
   `docs/validation/11-dog-motion-2026-12-02.md`); `[tick] dog_attack`, the dogs' four per-tick dice
   rolls (`0x48FE31`, `0x48DE3A`, `0x48DEA3`, `0x48DEE0`) use doubled divisors at 60 Hz
   (`docs/validation/11-dog-attack-2026-12-02.md`).
+- **0.5.0** (owner-verified, hospital world with Eileen at 60 and 30 Hz): `[fixes] candle`, the
+  place-candle action `0x540110` matched clip frame 28 on two ticks and read the freed hand candle
+  `0x010A40B0` (`docs/validation/11-candle-2026-12-02.md`, found with `[debug] crash_log`);
+  `[tick] flame`, the candle and scene flame frames step 30 times a second (`0x53FCEB`,
+  `0x508399`; `docs/validation/11-flame-2026-12-02.md`); developer `[osd] quicksave` and
+  `[dev] quicksave_label` (`docs/validation/11-quicksave-osd-2026-12-02.md`).
 - **Interpolation prototype** (item 07, `[interp]`, off): D3D8 record/replay with a VS-constant
   blend. Superseded by strategy A for the release; kept for research
   (`docs/architecture/INTERPOLATION.md`).
@@ -191,7 +197,7 @@ Offsets below are virtual addresses in that build.
 ## Commands
 
 ```powershell
-python tools\verify-sites.py                  # 130/130 sites ok on the installed build
+python tools\verify-sites.py                  # 134/134 sites ok on the installed build
 python tools\verify-sites.py --search         # locate the same sites by signature
 python tools\verify-sites.py --json           # machine-readable, for scripts
 
