@@ -70,6 +70,7 @@ KNOBS = {
     "tick_ghost_attack": "SH4_KNOB_TICK_GHOST_ATTACK",
     "tick_voice_sync": "SH4_KNOB_TICK_VOICE_SYNC",
     "tick_wall_attack": "SH4_KNOB_TICK_WALL_ATTACK",
+    "tick_spring": "SH4_KNOB_TICK_SPRING",
 }
 KNOB_ENUM = (
     "typedef enum Sh4Knob {\n"
@@ -111,7 +112,8 @@ KNOB_ENUM = (
     "    SH4_KNOB_TICK_GHOST_ATTACK = 35,\n"
     "    SH4_KNOB_TICK_VOICE_SYNC = 36,\n"
     "    SH4_KNOB_TICK_WALL_ATTACK = 37,\n"
-    "    SH4_KNOB_COUNT = 38\n"
+    "    SH4_KNOB_TICK_SPRING = 38,\n"
+    "    SH4_KNOB_COUNT = 39\n"
     "} Sh4Knob;\n"
 )
 # A site with "dll_operand" gets its 4 patched bytes from the DLL at start-up,
@@ -174,6 +176,9 @@ OPERANDS = {
     "voice_position_call": "SH4_OPERAND_VOICE_POSITION_CALL",
     "flame_entity_jmp": "SH4_OPERAND_FLAME_ENTITY_JMP",
     "scene_slerp16_call": "SH4_OPERAND_SCENE_SLERP16_CALL",
+    "spring_entry_jmp": "SH4_OPERAND_SPRING_ENTRY_JMP",
+    "spring_decay": "SH4_OPERAND_SPRING_DECAY",
+    "spring_follow": "SH4_OPERAND_SPRING_FOLLOW",
 }
 OPERAND_ENUM = (
     "typedef enum Sh4Operand {\n"

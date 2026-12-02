@@ -624,6 +624,18 @@ The enemies that come out of the walls along the escalator (world 2, scene 13).
 | `0x49D4C0` | function | State 3, out of the wall: timer `+0x00` -= dt (`0x45E890`), seconds-based; log median 6.1 s at 60 Hz, 6.0 s at 30 Hz | decompiled; log |
 | `0x49E050`, `0x49C9E0` | functions | State 8 and a hit reaction: their rolls are made once per event, not per tick | decompiled |
 
+### Sway spring and world 4 peephole creatures (2026-12-02, `[tick] spring`)
+
+The stick-like creatures seen through the peephole in world 4 (scene 3).
+
+| Address | Kind | Meaning | Evidence |
+|---|---|---|---|
+| `0x4216D0` | function | Damped spring with a random kick, cdecl `(x*, v*, target, amp, shape, stiff, damp)`: `v = (v + 0x421680(-amp, shape) - (x - target) x stiff) x damp; x += v`, returns x in ST0. Stepped once per tick, no dt. 25 callers, most of them in enemy code `0x469xxx`–`0x4C2xxx`. Sites `tick-spring-jmp-op`, `tick-spring-jmp` | disassembly; `docs/validation/11-spring-2026-12-02.md` |
+| `0x421680` | function | Random kick: magnitude in [0, \|a\|] shaped by `b` (`0x4215D0`), sign random when `a < 0` | decompiled |
+| `0x4AD030` | function | Peephole creature update callback (4 slots in world 4 scene 3, state 5); state table `0x616B80` (0 `0x4AC1F0` … 6 `0x4AC850`) | `entlog.py` snapshot; memory |
+| `0x4AC930` | function | Creature sway: work `*(*(slot+0x408)+0x24)` (`0x45B690`); springs height `+0x78/+0x7C`, sway `+0x80/+0x84`, angle `+0x88/+0x8C` (sum `+0x90`); parameters `+0x60`, `+0x6C`, `+0x70`. Height x 0.95 per tick (`0x4ACA49`, `[0x5B7DB4]`) when more than 400 from the player; four node points (`+0x08`..`+0x5C`) follow by 0.2 per tick (`0x4ACC47/58/6B`, `[0x5B7460]`). Sites `tick-spring-decay`, `tick-spring-follow-*` | disassembly |
+| `0x45DF80` → `0x45D6C0` | functions | Builds an 8-corner box around the model and tests it (`0x468CB0`, likely visibility); `0x4AC930` writes the bones only when it returns 0 | decompiled |
+
 ### Voice-synced subtitles: the apartment radio (2026-12-02, `[tick] voice_sync`)
 
 | Address | Kind | Meaning | Evidence |

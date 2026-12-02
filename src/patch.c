@@ -236,6 +236,123 @@ static __declspec(naked) void flame_entity_entry(void)
     }
 }
 
+/* [tick] spring: 0x4216D0(x*, v*, target, amp, shape, stiff, damp) is a
+ * damped spring with a random kick, stepped once per tick by 25 callers
+ * (mostly enemy code; first seen on the world 4 peephole creatures, update
+ * 0x4AD030 -> 0x4AC930):
+ *     v = (v + 0x421680(-amp, shape) - (x - target) x stiff) x damp; x += v
+ * At 60 Hz it swung and was kicked twice as often per second. Above 30 Hz
+ * the stub rewrites damp, stiff and amp on the caller's stack (cdecl: the
+ * arguments belong to the callee) so that rate/30 steps equal one 30 Hz
+ * step: the step matrix [[1-dk, d], [-dk, d]] gets the eigenvalues of the
+ * 30 Hz matrix raised to 30/rate (det = d, so damp^(30/rate); the trace
+ * gives stiff), and the kick, a velocity impulse, is scaled by
+ * (30/rate)^1.5 so the shaking per second keeps its size. v is then in
+ * per-tick units (half at 60 Hz); the callers read x. At 30 Hz the stub only
+ * replays the two instructions it replaced, so the stock path is unchanged. */
+static void spring_params(double rate, float *damp, float *stiff, float *amp)
+{
+    double e = 30.0 / rate;
+    double d = *damp;
+    double k = *stiff;
+    double d_h;
+    double k_h;
+    double sum = -1.0;
+
+    if (d > 0.0 && d < 1.0 && k > 0.0) {
+        double tr = 1.0 + d - d * k;
+        double disc = tr * tr - 4.0 * d;
+        if (disc < 0.0) {
+            double rho = sqrt(d);
+            double c = tr / (2.0 * rho);
+            if (c > 1.0) {
+                c = 1.0;
+            } else if (c < -1.0) {
+                c = -1.0;
+            }
+            sum = 2.0 * pow(rho, e) * cos(acos(c) * e);
+        } else {
+            double root = sqrt(disc);
+            double l1 = (tr + root) * 0.5;
+            double l2 = (tr - root) * 0.5;
+            if (l1 > 0.0 && l2 > 0.0) {
+                sum = pow(l1, e) + pow(l2, e);
+            }
+        }
+    }
+    if (sum >= 0.0) {
+        d_h = pow(d, e);
+        k_h = (1.0 + d_h - sum) / d_h;
+    } else {
+        /* outside the stock range (no damping, overshooting step): the
+         * small-step rule */
+        d_h = d > 0.0 ? pow(d, e) : d;
+        k_h = k * e * e;
+    }
+    *damp = (float)d_h;
+    *stiff = (float)k_h;
+    *amp = (float)(*amp * e * sqrt(e));
+}
+
+static void __cdecl spring_adjust(uint8_t *args)
+{
+    int32_t rate = *(volatile int32_t *)(uintptr_t)0x005D5248u;
+    float amp;
+    float stiff;
+    float damp;
+
+    if (rate <= 30 || rate > 480) {
+        return;
+    }
+    memcpy(&amp, args + 12, 4);
+    memcpy(&stiff, args + 20, 4);
+    memcpy(&damp, args + 24, 4);
+    spring_params((double)rate, &damp, &stiff, &amp);
+    memcpy(args + 12, &amp, 4);
+    memcpy(args + 20, &stiff, 4);
+    memcpy(args + 24, &damp, 4);
+}
+
+/* Replaces MOV EAX,[ESP+0x14] and the first byte of FLD [ESP+0x10] at
+ * 0x4216D0. EAX, ECX and EDX are free at the entry of a cdecl function (ECX
+ * is pushed at 0x4216DB only to reserve a slot), and the x87 stack is empty. */
+static __declspec(naked) void spring_entry(void)
+{
+    __asm {
+        mov eax, dword ptr ds:[0x005D5248]
+        cmp eax, 30
+        jle run
+        lea eax, [esp + 4]
+        push eax
+        call spring_adjust
+        add esp, 4
+    run:
+        mov eax, dword ptr [esp + 0x14]
+        fld dword ptr [esp + 0x10]
+        mov ecx, 0x004216D8
+        jmp ecx
+    }
+}
+
+/* [tick] spring, in the peephole creatures' update 0x4AC930: the height
+ * spring decays x 0.95 per tick (0x4ACA49) and each node point follows its
+ * target by 0.2 per tick (0x4ACC47/58/6B). Both as per second at 30 Hz. */
+static volatile float g_spring_decay = 0.95f;
+static volatile float g_spring_follow = 0.2f;
+
+static void spring_rate(int rate)
+{
+    double k;
+    if (rate <= 30) {
+        g_spring_decay = 0.95f;
+        g_spring_follow = 0.2f;
+        return;
+    }
+    k = 30.0 / (double)rate;
+    g_spring_decay = (float)pow(0.95f, k);
+    g_spring_follow = (float)(1.0 - pow(1.0 - 0.2f, k));
+}
+
 /* Pulls the playhead back so that the stepper's own `+0x34 += +0x38`
  * nets step x 30/rate. The remainder of the division is spread over ticks
  * with the frame counter, so the long-run speed is exact. Only above 30 Hz. */
@@ -839,6 +956,7 @@ void patch_rate_changed(int rate)
 {
     if (rate > 0) {
         g_scene_step = 30.0f / (float)rate;
+        spring_rate(rate);
     }
 }
 
@@ -851,6 +969,7 @@ void patch_bind_operands(Sh4Site *sites, int count, int rate)
     k = 30.0 / (double)rate;
     g_eye_pulse_step = (float)(SH4_PI / 12.0 * k);
     g_scene_step = (float)k;
+    spring_rate(rate);
     g_hp_status_step = (float)(SH4_PI / 32.0 * k);
     g_hp_low_step = (float)(SH4_PI / 8.0 * k);
     g_hp_mid_step = (float)(SH4_PI / 12.0 * k);
@@ -1018,6 +1137,17 @@ void patch_bind_operands(Sh4Site *sites, int count, int rate)
             imm = (uint32_t)((uintptr_t)&flame_entity_entry - next);
             break;
         }
+        case SH4_OPERAND_SPRING_ENTRY_JMP: {
+            uintptr_t next = image_base() + site->rva + 4u;
+            imm = (uint32_t)((uintptr_t)&spring_entry - next);
+            break;
+        }
+        case SH4_OPERAND_SPRING_DECAY:
+            constant = &g_spring_decay;
+            break;
+        case SH4_OPERAND_SPRING_FOLLOW:
+            constant = &g_spring_follow;
+            break;
         case SH4_OPERAND_KNOCK_WIDTH_CALL: {
             uintptr_t next = image_base() + site->rva + 4u;
             imm = (uint32_t)((uintptr_t)&knock_width - next);
@@ -1227,6 +1357,8 @@ static const char *knob_name(int knob)
         return "tick_voice_sync";
     case SH4_KNOB_TICK_WALL_ATTACK:
         return "tick_wall_attack";
+    case SH4_KNOB_TICK_SPRING:
+        return "tick_spring";
     default:
         return "none";
     }

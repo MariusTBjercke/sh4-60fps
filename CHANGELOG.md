@@ -1,5 +1,17 @@
 # Changelog
 
+## [Unreleased]
+
+### Fixed
+
+- `[tick] spring` (on in the shipped ini; new sites `tick-spring-*`;
+  `docs/validation/11-spring-2026-12-02.md`): the creatures seen through the peephole in world 4
+  swayed twice as fast at 60 Hz. Their sway runs on the spring `0x4216D0`, stepped once per frame
+  with a random kick and no time step. It now starts with a jump to a stub that, above 30 Hz,
+  sets the damping, stiffness and kick for a shorter step, so the spring swings and shakes as at
+  30 Hz. The same spring has 24 other callers, most of them in enemy code. The creatures' height
+  decay and the way their legs follow (`0x4AC930`) are scaled too.
+
 ## [0.5.2] - 2026-12-02
 
 ### Fixed
