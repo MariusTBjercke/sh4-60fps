@@ -340,17 +340,68 @@ static __declspec(naked) void spring_entry(void)
 static volatile float g_spring_decay = 0.95f;
 static volatile float g_spring_follow = 0.2f;
 
+/* [tick] slug: the slugs' tail follow factor work+0xA4 ramps by 0.05 per
+ * tick (0x4898DB/0x4898F8); here 0.05 x 30/rate. */
+static volatile float g_slug_ramp = 0.05f;
+
 static void spring_rate(int rate)
 {
     double k;
     if (rate <= 30) {
         g_spring_decay = 0.95f;
         g_spring_follow = 0.2f;
+        g_slug_ramp = 0.05f;
         return;
     }
     k = 30.0 / (double)rate;
     g_spring_decay = (float)pow(0.95f, k);
     g_spring_follow = (float)(1.0 - pow(1.0 - 0.2f, k));
+    g_slug_ramp = (float)(0.05f * k);
+}
+
+/* [tick] slug: 0x48A080(entity) pulls the slug's four body points toward
+ * their chain targets, p = target + (p - target) x f per tick, with
+ * f = work+0xA4, halved when work+0x90 != 0 (work = *(*(entity+0x408)+0x24)).
+ * Above 30 Hz the wrapper sets +0xA4 for the call so that the factor used is
+ * (f x m)^(30/rate), the stock follow per second, and puts it back. */
+typedef void(__cdecl *Sh4EntityFn)(void *entity);
+static void __cdecl slug_tail(void *entity)
+{
+    int32_t rate = *(volatile int32_t *)(uintptr_t)0x005D5248u;
+    float *work = NULL;
+    float saved = 0.0f;
+
+    if (rate > 30 && rate <= 480 && entity != NULL) {
+        uint8_t *p408 = *(uint8_t **)((uint8_t *)entity + 0x408);
+        if (p408 != NULL) {
+            work = *(float **)(p408 + 0x24);
+        }
+        if (work != NULL) {
+            double m = *(int32_t *)((uint8_t *)work + 0x90) != 0 ? 0.5 : 1.0;
+            double f = (double)work[0xA4 / 4] * m;
+            saved = work[0xA4 / 4];
+            if (f > 0.0) {
+                work[0xA4 / 4] = (float)(pow(f, 30.0 / (double)rate) / m);
+            }
+        }
+    }
+    ((Sh4EntityFn)(uintptr_t)0x0048A080u)(entity);
+    if (work != NULL) {
+        work[0xA4 / 4] = saved;
+    }
+}
+
+/* [tick] slug: the slug crawl 0x4896B0 turns the body every tick by the angle
+ * in work+0x88 (0x421B30 builds the axis-angle quaternion at 0x48980D). The
+ * angle is a turn per tick, so it is scaled by 30/rate. */
+typedef void(__cdecl *Sh4AxisAngleFn)(float *out, const float *axis, float angle);
+static void __cdecl slug_turn(float *out, const float *axis, float angle)
+{
+    int32_t rate = *(volatile int32_t *)(uintptr_t)0x005D5248u;
+    if (rate > 30 && rate <= 480) {
+        angle = angle * 30.0f / (float)rate;
+    }
+    ((Sh4AxisAngleFn)(uintptr_t)0x00421B30u)(out, axis, angle);
 }
 
 /* Pulls the playhead back so that the stepper's own `+0x34 += +0x38`
@@ -1148,6 +1199,19 @@ void patch_bind_operands(Sh4Site *sites, int count, int rate)
         case SH4_OPERAND_SPRING_FOLLOW:
             constant = &g_spring_follow;
             break;
+        case SH4_OPERAND_SLUG_RAMP:
+            constant = &g_slug_ramp;
+            break;
+        case SH4_OPERAND_SLUG_TAIL_CALL: {
+            uintptr_t next = image_base() + site->rva + 4u;
+            imm = (uint32_t)((uintptr_t)&slug_tail - next);
+            break;
+        }
+        case SH4_OPERAND_SLUG_TURN_CALL: {
+            uintptr_t next = image_base() + site->rva + 4u;
+            imm = (uint32_t)((uintptr_t)&slug_turn - next);
+            break;
+        }
         case SH4_OPERAND_KNOCK_WIDTH_CALL: {
             uintptr_t next = image_base() + site->rva + 4u;
             imm = (uint32_t)((uintptr_t)&knock_width - next);
@@ -1359,6 +1423,8 @@ static const char *knob_name(int knob)
         return "tick_wall_attack";
     case SH4_KNOB_TICK_SPRING:
         return "tick_spring";
+    case SH4_KNOB_TICK_SLUG:
+        return "tick_slug";
     default:
         return "none";
     }

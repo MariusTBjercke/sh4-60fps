@@ -636,6 +636,19 @@ The stick-like creatures seen through the peephole in world 4 (scene 3).
 | `0x4AC930` | function | Creature sway: work `*(*(slot+0x408)+0x24)` (`0x45B690`); springs height `+0x78/+0x7C`, sway `+0x80/+0x84`, angle `+0x88/+0x8C` (sum `+0x90`); parameters `+0x60`, `+0x6C`, `+0x70`. Height x 0.95 per tick (`0x4ACA49`, `[0x5B7DB4]`) when more than 400 from the player; four node points (`+0x08`..`+0x5C`) follow by 0.2 per tick (`0x4ACC47/58/6B`, `[0x5B7460]`). Sites `tick-spring-decay`, `tick-spring-follow-*` | disassembly |
 | `0x45DF80` → `0x45D6C0` | functions | Builds an 8-corner box around the model and tests it (`0x468CB0`, likely visibility); `0x4AC930` writes the bones only when it returns 0 | decompiled |
 
+### Apartment world slugs (2026-12-03, `[tick] slug`)
+
+The slugs crawling on the floor of a room in world 6 (scene 5).
+
+| Address | Kind | Meaning | Evidence |
+|---|---|---|---|
+| `0x48BD30` | function | Slug update callback (10 slots in world 6 scene 5). Calls the state handler `0x48BC30`, the body chain `0x48A080`, then `0x48A370`, `0x48A530` | `entlog.py` log `local/slugs-2026-12-03.csv`; disassembly |
+| `0x489960` | function | State 1. Sub-state 0 crawls (`0x4896B0`) and rolls `0x4215D0() < 0.002` per tick (`0x489A6E`, `[0x5BAA90]`) to start sub-state 1, a pause of 1–3 s in `+0xA0` counted with dt (`0x45E890` = `[0x614FF0]`). Site `tick-slug-roll` | disassembly |
+| `0x4896B0` | function | Crawl: turn spring `+0x88/+0x8C` and speed spring `+0x98/+0x9C` (`0x4216D0`, damp 0.9, stiff 0.1). Turns the body by `+0x88` every tick (`0x421B30` at `0x48980D` → `0x45DB60`); tail factor `+0xA4` ± 0.05 per tick (`0x4898DB`, `0x4898F8`, `[0x5B7DB0]`), capped at 0.7; moves by speed × `+0x94` × dt (`0x451C50`). Sites `tick-slug-turn`, `tick-slug-ramp-*` | disassembly |
+| `0x48A080` | function | Body chain: four points (`work+0x20`.., 16 bytes apart) follow their targets, `p = t + (p - t) x f`, `f = +0xA4` (× 0.5 when `+0x90`). Only caller `0x48BD66`. Site `tick-slug-tail` | decompiled |
+| `0x421B30` | function | Axis-angle to quaternion `(out, axis, angle)` | decompiled |
+| `0x47581D`, `0x475B18` | code | The same ± 0.05 ramp on `+0x60` in other enemies (not identified, not patched) | byte search |
+
 ### Voice-synced subtitles: the apartment radio (2026-12-02, `[tick] voice_sync`)
 
 | Address | Kind | Meaning | Evidence |

@@ -11,6 +11,12 @@
   sets the damping, stiffness and kick for a shorter step, so the spring swings and shakes as at
   30 Hz. The same spring has 24 other callers, most of them in enemy code. The creatures' height
   decay and the way their legs follow (`0x4AC930`) are scaled too.
+- `[tick] slug` (on in the shipped ini; new sites `tick-slug-*`;
+  `docs/validation/11-slug-2026-12-03.md`): the slugs on the floor in the apartment world paused
+  and started again twice as often at 60 Hz, and swung from side to side faster. While crawling
+  they roll for a pause every frame, and they turn their body by a fixed angle every frame. The
+  roll now goes through the ghosts' wrapper, the turn is scaled by 30/rate, and their tail
+  follows and stiffens at the 30 Hz speed.
 
 ## [0.5.2] - 2026-12-02
 

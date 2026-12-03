@@ -54,6 +54,7 @@ typedef struct Sh4Config {
     int tick_ghost_attack; /* 1 = the world 2 ghosts' per-tick rolls (CALL 0x4215D0 at 0x4AD983, 0x4AE744, 0x4B02A4, 0x4B08CF, 0x4B0AEF, 0x4B252A) keep their chance per second */
     int tick_wall_attack; /* 1 = the wall enemies' per-tick rolls in their hiding state (CALL 0x4215D0 at 0x49D305, 0x49D3E0, 0x49D3FF) keep their chance per second */
     int tick_spring;      /* 1 = the sway spring 0x4216D0 (25 callers, JMP at its entry) and the peephole creatures' decay/follow (0x4ACA49, 0x4ACC47/58/6B) keep their 30 Hz speed */
+    int tick_slug;        /* 1 = the slugs' crawl pause roll (CALL 0x4215D0 at 0x489A6E), tail factor ramp (0x4898DB, 0x4898F8) and tail follow (CALL 0x48A080 at 0x48BD66) and turn per tick (CALL 0x421B30 at 0x48980D) keep their 30 Hz timing */
     int tick_voice_sync;  /* 1 = the voice play position for synced subtitles (CALL 0x40D390 at 0x40BB9A, ticks x 100/30) is scaled by 30/rate */
     int tick_dog_motion;  /* 1 = the dog mover 0x48CF30 moves its table distance x 30 / the current rate per tick (0x48CFC2, 0x48D21E) */
     int tick_scene_speed; /* 1 = the cutscene motion player steps 30 / the current rate frames per tick (0x560A6E) */
