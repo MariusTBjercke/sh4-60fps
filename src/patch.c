@@ -283,6 +283,30 @@ static __declspec(naked) void flame_entity_entry(void)
     }
 }
 
+/* [tick] giant_head: the eyes of the giant head in the hospital (world 7,
+ * scene 20) have the update callback 0x4E2EB0. It aims the eye at the player
+ * and adds a new random yaw and pitch (+-0.1 rad, one call in four up to
+ * +-0.4) on every call, so at 60 Hz they shook twice as often. The slot
+ * walker 0x553850 calls it directly. Its first three instructions (six bytes)
+ * become a JMP here: a held tick returns 1 and keeps the pose, otherwise the
+ * stub runs them and goes on at 0x4E2EB6. The function keeps no other state. */
+static __declspec(naked) void giant_head_entry(void)
+{
+    __asm {
+        call flame_hold
+        test eax, eax
+        jz run
+        mov eax, 1
+        ret
+    run:
+        push ebp
+        mov ebp, esp
+        and esp, 0xFFFFFFF0
+        mov ecx, 0x004E2EB6
+        jmp ecx
+    }
+}
+
 /* [tick] spring: 0x4216D0(x*, v*, target, amp, shape, stiff, damp) is a
  * damped spring with a random kick, stepped once per tick by 25 callers
  * (mostly enemy code; first seen on the world 4 peephole creatures, update
@@ -1245,6 +1269,11 @@ void patch_bind_operands(Sh4Site *sites, int count, int rate)
             imm = (uint32_t)((uintptr_t)&flame_entity_entry - next);
             break;
         }
+        case SH4_OPERAND_GIANT_HEAD_JMP: {
+            uintptr_t next = image_base() + site->rva + 4u;
+            imm = (uint32_t)((uintptr_t)&giant_head_entry - next);
+            break;
+        }
         case SH4_OPERAND_SPRING_ENTRY_JMP: {
             uintptr_t next = image_base() + site->rva + 4u;
             imm = (uint32_t)((uintptr_t)&spring_entry - next);
@@ -1491,6 +1520,8 @@ static const char *knob_name(int knob)
         return "tick_spring";
     case SH4_KNOB_TICK_SLUG:
         return "tick_slug";
+    case SH4_KNOB_TICK_GIANT_HEAD:
+        return "tick_giant_head";
     default:
         return "none";
     }

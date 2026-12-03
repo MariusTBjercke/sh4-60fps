@@ -649,6 +649,16 @@ The slugs crawling on the floor of a room in world 6 (scene 5).
 | `0x421B30` | function | Axis-angle to quaternion `(out, axis, angle)` | decompiled |
 | `0x47581D`, `0x475B18` | code | The same ± 0.05 ramp on `+0x60` in other enemies (not identified, not patched) | byte search |
 
+### Giant head in the hospital (2026-12-03, `[tick] giant_head`)
+
+World 7, scene 20.
+
+| Address | Kind | Meaning | Evidence |
+|---|---|---|---|
+| `0x4E2EB0` | function | Update callback of each eye (2 slots): aims at the player and adds a new random yaw and pitch on every call (± 0.1 rad, on one call in four up to ± 0.4); no time step, no state. Sites `tick-giant-head-*` | disassembly; `docs/validation/11-giant-head-2026-12-03.md` |
+| `0x4E2D40` | function | Sets an eye up: two models, position, scale 1.1 | disassembly |
+| `0x4E30F0` | function | The head's sound `0xC931`: started once (`0x56CA70`), then updated every tick (`0x56CD50`) | decompiled |
+
 ### Voice-synced subtitles: the apartment radio (2026-12-02, `[tick] voice_sync`)
 
 | Address | Kind | Meaning | Evidence |

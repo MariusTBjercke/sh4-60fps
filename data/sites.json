@@ -3044,6 +3044,43 @@
       "confidence": "verified",
       "evidence": "docs/validation/11-load-memory-2026-12-03.md",
       "note": "See fix-load-node-pool: the second, smaller pool (0xA0 x 0x50) of the same function."
+    },
+    {
+      "id": "tick-giant-head-jmp-op",
+      "title": "Giant head eye update 0x4E2EB0 entry: PUSH EBP opcode 55 -> JMP E9 (with tick-giant-head-jmp)",
+      "section": ".text",
+      "rva": "0xE2EB0",
+      "va": "0x4E2EB0",
+      "file_offset": "0xE20B0",
+      "width": 1,
+      "original": "55",
+      "patched": "E9",
+      "kind": "code",
+      "knob": "tick_giant_head",
+      "signature": "55 8B EC 83 E4 F0 83 EC 48 8B 45 08 56 8B B0 08 04 00 00 57 50 C7 44 24 14 CD CC 4C 3E",
+      "signature_offset": 0,
+      "confidence": "verified",
+      "evidence": "docs/validation/11-giant-head-2026-12-03.md",
+      "note": "0x4E2EB0 is the update callback of the two eyes of the giant head in the hospital (world 7, scene 20), called every tick by the slot walker 0x553850. It aims the eye at the player and adds (0x4215D0() - 0.5) x amplitude to yaw and pitch, amplitude 0.2 rad, or 0.2-0.8 on one call in four (rand() & 3), and writes the quaternion to draw+0x1F0 and draw+0x00. There is no time step and no state between calls. Its first five bytes become JMP rel32 to a DLL stub that returns 1 on ticks where frame x 30 / rate does not change and otherwise runs PUSH EBP; MOV EBP,ESP; AND ESP,-16 and goes on at 0x4E2EB6. The opcode byte and the rel32 are two sites with the same knob."
+    },
+    {
+      "id": "tick-giant-head-jmp",
+      "title": "Giant head eye update 0x4E2EB0 entry: rel32 of the JMP to the DLL stub that runs the update 30/rate",
+      "section": ".text",
+      "rva": "0xE2EB1",
+      "va": "0x4E2EB1",
+      "file_offset": "0xE20B1",
+      "width": 4,
+      "original": "8B EC 83 E4",
+      "patched": "00 00 00 00",
+      "dll_operand": "giant_head_jmp",
+      "kind": "call",
+      "knob": "tick_giant_head",
+      "signature": "55 8B EC 83 E4 F0 83 EC 48 8B 45 08 56 8B B0 08 04 00 00 57 50 C7 44 24 14 CD CC 4C 3E",
+      "signature_offset": 1,
+      "confidence": "verified",
+      "evidence": "docs/validation/11-giant-head-2026-12-03.md",
+      "note": "0x4E2EB0 is the update callback of the two eyes of the giant head in the hospital (world 7, scene 20), called every tick by the slot walker 0x553850. It aims the eye at the player and adds (0x4215D0() - 0.5) x amplitude to yaw and pitch, amplitude 0.2 rad, or 0.2-0.8 on one call in four (rand() & 3), and writes the quaternion to draw+0x1F0 and draw+0x00. There is no time step and no state between calls. Its first five bytes become JMP rel32 to a DLL stub that returns 1 on ticks where frame x 30 / rate does not change and otherwise runs PUSH EBP; MOV EBP,ESP; AND ESP,-16 and goes on at 0x4E2EB6. The opcode byte and the rel32 are two sites with the same knob."
     }
   ]
 }
