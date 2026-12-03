@@ -617,7 +617,7 @@ void quicksave_on_frame(void)
     const char *why;
     int result = -99;
     int calls = 0;
-    int lent;
+    void *old_work;
     char text[64];
     if (g_menu_open) {
         menu_poll();
@@ -657,13 +657,13 @@ void quicksave_on_frame(void)
     }
     /* The writer encrypts the card directory and the game state into the work
      * buffer 0x0107CD68 (0x5A30 bytes). The save and load screens allocate it
-     * (0x4FBD10) and free it again (0x4FBD30), so in free play it is often
-     * NULL and step 2 faulted at 0x4FBD95. Lend it a buffer of our own for the
-     * call and put the NULL back. */
-    lent = *g_work_ptr == NULL;
-    if (lent) {
-        *g_work_ptr = g_work;
-    }
+     * (0x4FBD10). Leaving them by the back way frees it (0x4FBD30), so it can
+     * be NULL here (step 2 then faulted at 0x4FBD95); a load does not (the
+     * load screen's last step 0x5729DE only resets the heap under it), so it
+     * can also point into memory the world has taken since. Always lend the
+     * writer a buffer of our own and put the old pointer back. */
+    old_work = *g_work_ptr;
+    *g_work_ptr = g_work;
     __try {
         SaveWriterFn write = (SaveWriterFn)(uintptr_t)SAVE_SLOT_WRITER;
         result = write(0, 0, g_slot - 1);
@@ -673,20 +673,16 @@ void quicksave_on_frame(void)
             ++calls;
         }
     } __except (1) {
-        if (lent) {
-            *g_work_ptr = NULL;
-        }
+        *g_work_ptr = old_work;
         log_warn("quicksave: the save writer faulted after %d call(s)", calls);
         osd_show_quicksave("Quick save failed: the save writer faulted", 1);
         MessageBeep(MB_ICONHAND);
         return;
     }
-    if (lent) {
-        *g_work_ptr = NULL;
-    }
+    *g_work_ptr = old_work;
     if (result == 0) {
-        log_line(0, "quicksave: slot %d written (world %d scene %d, %d calls%s)", g_slot,
-                 rd(VA_WORLD), rd(VA_SCENE), calls, lent ? ", DLL work buffer" : "");
+        log_line(0, "quicksave: slot %d written (world %d scene %d, %d calls; the game's work buffer was 0x%08X)",
+                 g_slot, rd(VA_WORLD), rd(VA_SCENE), calls, (unsigned)(uintptr_t)old_work);
         label_record(g_slot);
         _snprintf_s(text, sizeof(text), _TRUNCATE, "Saved to slot %d", g_slot);
         osd_show_quicksave(text, 0);

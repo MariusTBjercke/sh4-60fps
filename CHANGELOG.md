@@ -15,6 +15,9 @@
 
 ### Fixed
 
+- The developer quick save wrote through a stale work buffer pointer (`0x0107CD68`) after a save had
+  been loaded: the game's load screen leaves it pointing into heap memory that the loaded world
+  takes again, and the writer fills 23 KB there. It now always uses a buffer of its own.
 - `[tick] spring` (on in the shipped ini; new sites `tick-spring-*`;
   `docs/validation/11-spring-2026-12-02.md`): the creatures seen through the peephole in world 4
   swayed twice as fast at 60 Hz. Their sway runs on the spring `0x4216D0`, stepped once per frame
