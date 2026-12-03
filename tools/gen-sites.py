@@ -75,6 +75,7 @@ KNOBS = {
     "dev_quickload": "SH4_KNOB_DEV_QUICKLOAD",
     "load_memory": "SH4_KNOB_LOAD_MEMORY",
     "tick_giant_head": "SH4_KNOB_TICK_GIANT_HEAD",
+    "tick_eileen": "SH4_KNOB_TICK_EILEEN",
 }
 KNOB_ENUM = (
     "typedef enum Sh4Knob {\n"
@@ -121,7 +122,8 @@ KNOB_ENUM = (
     "    SH4_KNOB_DEV_QUICKLOAD = 40,\n"
     "    SH4_KNOB_LOAD_MEMORY = 41,\n"
     "    SH4_KNOB_TICK_GIANT_HEAD = 42,\n"
-    "    SH4_KNOB_COUNT = 43\n"
+    "    SH4_KNOB_TICK_EILEEN = 43,\n"
+    "    SH4_KNOB_COUNT = 44\n"
     "} Sh4Knob;\n"
 )
 # A site with "dll_operand" gets its 4 patched bytes from the DLL at start-up,
@@ -194,6 +196,9 @@ OPERANDS = {
     "slug_tail_call": "SH4_OPERAND_SLUG_TAIL_CALL",
     "slug_turn_call": "SH4_OPERAND_SLUG_TURN_CALL",
     "giant_head_jmp": "SH4_OPERAND_GIANT_HEAD_JMP",
+    "eileen_entry_jmp": "SH4_OPERAND_EILEEN_ENTRY_JMP",
+    "eileen_health_call": "SH4_OPERAND_EILEEN_HEALTH_CALL",
+    "eileen_move_call": "SH4_OPERAND_EILEEN_MOVE_CALL",
 }
 OPERAND_ENUM = (
     "typedef enum Sh4Operand {\n"

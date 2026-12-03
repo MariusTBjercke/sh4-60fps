@@ -42,6 +42,11 @@
   `docs/validation/11-giant-head-2026-12-03.md`): the eyes of the giant head in the hospital shook
   twice as fast at 60 Hz. They get a new random direction around the player on every frame. That now
   happens 30 times a second.
+- `[tick] eileen` (on in the shipped ini; new sites `tick-eileen-*`;
+  `docs/validation/11-eileen-2026-12-04.md`): at 60 Hz Eileen walked in fast dashes with stops between
+  them, changed her mind twice as often, and recovered and worsened twice as fast. Her update counts
+  nearly everything in frames. Her decisions now run 30 times a second, as at 30 Hz, while she still
+  walks and animates at 60.
 
 ## [0.5.2] - 2026-12-02
 

@@ -305,6 +305,7 @@ def main():
                 arr["w"][:-1] = sl[:, C.W_FIRST:C.W_FIRST + 10]
                 arr["pos"][:-1] = sl[:, 4:7].view(np.float32)
                 arr["quat"][:-1] = sl[:, 0:4].view(np.float32)
+                C.track(arr[:-1], sl, rd.u32)
             pf = player_u.view(np.float32)
             arr["slot"][-1] = C.PLAYER_SLOT
             arr["cb"][-1] = 0

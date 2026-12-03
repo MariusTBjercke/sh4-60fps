@@ -7,6 +7,7 @@
   "4AD030": "world 4 peephole creature ([tick] spring)",
   "48BD30": "world 6 slug ([tick] slug)",
   "5461D0": "candle flame entity ([tick] flame)",
+  "44ADE0": "Eileen ([tick] eileen)",
   "4E2EB0": "eyes of the giant head, world 7 scene 20 ([tick] giant_head)",
   "534AE0": "player visual update ([tick] several)",
   "54F990": "window-look controller ([fixes] window_look)",

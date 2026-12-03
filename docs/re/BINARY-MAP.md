@@ -659,6 +659,23 @@ World 7, scene 20.
 | `0x4E2D40` | function | Sets an eye up: two models, position, scale 1.1 | disassembly |
 | `0x4E30F0` | function | The head's sound `0xC931`: started once (`0x56CA70`), then updated every tick (`0x56CD50`) | decompiled |
 
+### Eileen (2026-12-04, `[tick] eileen`)
+
+Entity slot callback `0x44ADE0`, installed by `0x44B5B0`. `work` is `*(slot+0x408)`, which is the slot
+itself. Several helpers take `work` in ESI or EAX.
+
+| Address | Kind | Meaning | Evidence |
+|---|---|---|---|
+| `0x44ADE0` | function | Update: `0x445D50`, then decisions (`0x44A520`, `0x43EC40`, `0x43FAB0`, `0x43F790`, `0x44D050`, `0x44C320`, `0x44A820`, the state handler from the table at `0x44AFB0`), then voice `0x44C3E0`, mover, animation, sounds, export. Sites `tick-eileen-entry*` | disassembly; `docs/validation/11-eileen-2026-12-04.md` |
+| `0x445D50` | function | Start of a tick (ESI = work): last position `+0x1B0`, last speed `+0x1D0`; resets speed `+0x190` and request `+0x212`; `+0xA4` += 1; `+0x30C` −= 10 | disassembly |
+| `0x441AE0` | function | Mover: position += direction `+0x180` × speed `+0x190`, collision, height at most 8 per call, facing from heading `+0x170`. Site `tick-eileen-move` (`CALL` at `0x44AF92`) | decompiled; tick hunt |
+| `0x4473A0` | function | State 3, walking: turns at most 0.08 rad, ramp `+0x230` ± 0.05 / 0.01 / 0.1, speed up to 19 | decompiled |
+| `0x4470D0` | function | Changes her state (`slot+0x410`) unless `+0x354` is still counting down from 5 | decompiled; state switches 2.00 × at 60 Hz |
+| `0x43FAB0` | function | Health (`*work`, `0x010A1348`) and condition `+0x08`: a counted part up to `0x43FBBC`, then haunting with `1/fps`. Sites `tick-eileen-health*` (`0x43FBBF`) | disassembly |
+| `0x43EC40` | function | Hits from her collision object `+0xD0`: kind `+0xB4`, attack `+0xD4`, the same enemy ignored for 90 ticks (`+0xE0`) | decompiled |
+| `0x44C3E0` | function | Her voice line: state `+0x302`, ticks `+0x304`, subtitle through `0x4D1E30` and `0x4D1E50` on every tick | decompiled |
+| `0x445A00` | function | Copies her position, heading, speed and health percent to `0x010A1C40`…`0x010A1D04` for other code | decompiled |
+
 ### Voice-synced subtitles: the apartment radio (2026-12-02, `[tick] voice_sync`)
 
 | Address | Kind | Meaning | Evidence |

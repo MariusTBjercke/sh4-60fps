@@ -263,6 +263,8 @@ def compare(groups, min_seconds):
                 if n6 + n3 >= 8:
                     add("state %d: sub %d -> %d /s" % t, count_compare(n6, s6, n3, s3), n6, n3)
         names = C.PLAYER_WORD_NAMES if player else ["+0x%X" % o for o in C.W_OFFSETS]
+        if k3[2] in C.TRACK:
+            names[6:] = C.TRACK_NAMES
         for i in range(10):
             if player and names[i] == "sceneframe":
                 continue

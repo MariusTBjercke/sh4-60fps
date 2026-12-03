@@ -307,6 +307,216 @@ static __declspec(naked) void giant_head_entry(void)
     }
 }
 
+/* [tick] eileen: Eileen's update callback 0x44ADE0 counts nearly everything in
+ * ticks: the step she takes (0x441AE0: position += direction x speed +0x190),
+ * her speed ramp and turning (0x4473A0, 0x4478E0), waits, the five ticks
+ * between two states (+0x354), hit and voice line timers, regeneration and
+ * her condition (0x43FAB0). None of her decision code reads the frame time.
+ *
+ * So her decisions run on 30 ticks a second, exactly as at 30 Hz, and on the
+ * ticks between the callback only does what has to happen every frame: it
+ * walks, animates and draws her. The JMP at its entry comes here.
+ *
+ * A held tick runs
+ *   0x445D50  the start of a tick (last position, for the collision), and its
+ *             counters and resets are put back;
+ *   0x43EC40, 0x43FAB0  hits and health. 0x43FAB0 also registers her as a
+ *             source of haunting (0x53A8D0) and takes haunting damage with the
+ *             real frame time, so it runs every tick. eileen_health() takes
+ *             back its counted part, eileen_held_end() the rest;
+ *   0x44C3E0  her voice line, without its tick counter;
+ * and then goes on at 0x44AF91 with the mover, animation and drawing. */
+#define EILEEN_F32(p, off) (*(float *)((uint8_t *)(p) + (off)))
+#define EILEEN_I32(p, off) (*(int32_t *)((uint8_t *)(p) + (off)))
+#define EILEEN_I16(p, off) (*(int16_t *)((uint8_t *)(p) + (off)))
+#define EILEEN_U8(p, off) (*((uint8_t *)(p) + (off)))
+#define EILEEN_TIMERS ((void *)(uintptr_t)0x00FCE0C0u) /* 4 x {entity, ticks left} */
+
+static int g_eileen_held;      /* 1 inside a held tick */
+static int g_eileen_turn;      /* 1 = g_eileen_dir is her heading before this tick's decisions */
+static float g_eileen_dir[4];
+static float *g_eileen_hp;
+static float g_eileen_hp0, g_eileen_cond0, g_eileen_smooth0;
+static struct {
+    uint8_t dir[16], hit_pos[16], timers[32];
+    float speed, last_speed;
+    int32_t fatigue, ticks, push, hit, hit_id, hit_from, hit_kind, touch;
+    int16_t hit_ticks, hold_ticks, attack;
+    uint8_t request, haunting;
+} g_eileen_save;
+
+static int __cdecl eileen_hold(void *entity)
+{
+    uint8_t *work = (uint8_t *)(uintptr_t)(uint32_t)EILEEN_I32(entity, 0x408);
+    g_eileen_held = 0;
+    g_eileen_turn = 0;
+    if (EILEEN_I16(entity, 0x410) == 0) {
+        return 0; /* first tick: 0x44ABB0 sets her up */
+    }
+    if (flame_hold()) {
+        g_eileen_held = 1;
+        return 1;
+    }
+    if (*(volatile int32_t *)(uintptr_t)0x005D5248u == 60) {
+        memcpy(g_eileen_dir, work + 0x170, sizeof(g_eileen_dir));
+        g_eileen_turn = 1;
+    }
+    return 0;
+}
+
+static void __cdecl eileen_held_begin(uint8_t *work)
+{
+    memcpy(g_eileen_save.dir, work + 0x1C0, 16);
+    memcpy(g_eileen_save.hit_pos, work + 0xC0, 16);
+    memcpy(g_eileen_save.timers, EILEEN_TIMERS, 32);
+    g_eileen_save.speed = EILEEN_F32(work, 0x190);
+    g_eileen_save.last_speed = EILEEN_F32(work, 0x1D0);
+    g_eileen_save.fatigue = EILEEN_I32(work, 0x30C);
+    g_eileen_save.ticks = EILEEN_I32(work, 0xA4);
+    g_eileen_save.push = EILEEN_I32(work, 0xB4);
+    g_eileen_save.hit = EILEEN_I32(work, 0xD4);
+    g_eileen_save.hit_id = EILEEN_I32(work, 0xD8);
+    g_eileen_save.hit_from = EILEEN_I32(work, 0xDC);
+    g_eileen_save.hit_ticks = EILEEN_I16(work, 0xE0);
+    g_eileen_save.hold_ticks = EILEEN_I16(work, 0xE2);
+    g_eileen_save.hit_kind = EILEEN_I32(work, 0xE4);
+    g_eileen_save.touch = EILEEN_I32(work, 0xE8);
+    g_eileen_save.request = EILEEN_U8(work, 0x212);
+    g_eileen_save.haunting = EILEEN_U8(work, 0x28C);
+    g_eileen_save.attack = EILEEN_I16(work, 0x294);
+    g_eileen_hp = *(float **)work;
+    g_eileen_hp0 = *g_eileen_hp;
+    g_eileen_cond0 = EILEEN_F32(work, 8);
+    g_eileen_smooth0 = EILEEN_F32(work, 0xC);
+    EILEEN_I16(work, 0xE2) = 1; /* 0x43FAB0 takes no new hit; the next full tick does */
+}
+
+typedef void(__cdecl *Sh4EileenWorkFn)(void *work);
+static void __cdecl eileen_held_end(uint8_t *work)
+{
+    int16_t voice = EILEEN_I16(work, 0x302);
+    int16_t voice_ticks = EILEEN_I16(work, 0x304);
+
+    memcpy(work + 0x1C0, g_eileen_save.dir, 16);
+    memcpy(work + 0xC0, g_eileen_save.hit_pos, 16);
+    memcpy(EILEEN_TIMERS, g_eileen_save.timers, 32);
+    EILEEN_F32(work, 0x190) = g_eileen_save.speed;
+    EILEEN_F32(work, 0x1D0) = g_eileen_save.last_speed;
+    EILEEN_I32(work, 0x30C) = g_eileen_save.fatigue;
+    EILEEN_I32(work, 0xA4) = g_eileen_save.ticks;
+    EILEEN_I32(work, 0xB4) = g_eileen_save.push;
+    EILEEN_I32(work, 0xD4) = g_eileen_save.hit;
+    EILEEN_I32(work, 0xD8) = g_eileen_save.hit_id;
+    EILEEN_I32(work, 0xDC) = g_eileen_save.hit_from;
+    EILEEN_I16(work, 0xE0) = g_eileen_save.hit_ticks;
+    EILEEN_I16(work, 0xE2) = g_eileen_save.hold_ticks;
+    EILEEN_I32(work, 0xE4) = g_eileen_save.hit_kind;
+    EILEEN_I32(work, 0xE8) = g_eileen_save.touch;
+    EILEEN_U8(work, 0x212) = g_eileen_save.request;
+    EILEEN_U8(work, 0x28C) = g_eileen_save.haunting;
+    EILEEN_I16(work, 0x294) = g_eileen_save.attack;
+
+    ((Sh4EileenWorkFn)(uintptr_t)0x0044C3E0u)(work);
+    if (voice == 3 && EILEEN_I16(work, 0x302) == 3) {
+        EILEEN_I16(work, 0x304) = voice_ticks; /* the length of a line without sound, in ticks */
+    }
+}
+
+static __declspec(naked) void eileen_entry(void)
+{
+    __asm {
+        push esi
+        push edi
+        mov edi, dword ptr [esp + 0x0C]
+        push edi
+        call eileen_hold
+        add esp, 4
+        test eax, eax
+        jnz held
+        mov ecx, 0x0044ADE6
+        jmp ecx
+    held:
+        mov esi, dword ptr [edi + 0x408]
+        push esi
+        call eileen_held_begin
+        add esp, 4
+        mov eax, 0x00445D50 /* takes ESI */
+        call eax
+        cmp dword ptr [esi + 0xF0], 0
+        jne away
+        /* The same two pushes as at 0x44AE0F: 0x43FAB0 passes an uninitialised
+         * local to 0x539E40, which holds what 0x43EC40 left on the stack. */
+        push esi
+        mov eax, 0x0043EC40
+        call eax
+        push esi
+        mov eax, 0x0043FAB0
+        call eax
+        add esp, 8
+    away:
+        push esi
+        call eileen_held_end
+        /* The argument stays on the stack: ADD ESP,0x10 at 0x44AFA3 also removes
+         * the one of the CALL 0x44C3E0 at 0x44AF87, which is skipped here. */
+        mov ecx, 0x0044AF91
+        jmp ecx
+    }
+}
+
+/* Replaces MOV AL,[ESI+0x28C] at 0x43FBBF in 0x43FAB0, between the part that
+ * is counted in ticks (regeneration, recovery, the 0.025 smoothing, whose new
+ * +0x0C is still in ST0) and the part that uses the frame time. On a held
+ * tick the first part is taken back. ECX and EDX are free here. */
+static __declspec(naked) void eileen_health(void)
+{
+    __asm {
+        cmp g_eileen_held, 0
+        je done
+        fstp st(0)
+        fld g_eileen_smooth0
+        mov ecx, g_eileen_hp
+        mov eax, g_eileen_hp0
+        mov dword ptr [ecx], eax
+        mov eax, g_eileen_cond0
+        mov dword ptr [esi + 8], eax
+    done:
+        mov al, byte ptr [esi + 0x28C]
+        ret
+    }
+}
+
+/* Replaces CALL 0x441AE0 at 0x44AF92. The mover adds direction x speed, so it
+ * gets the speed x 30/rate; other code keeps the speed per 30 Hz tick. On the
+ * tick that turns her she faces halfway, and the held tick the rest. */
+static void __cdecl eileen_move(uint8_t *work)
+{
+    int32_t rate = *(volatile int32_t *)(uintptr_t)0x005D5248u;
+    float *dir = (float *)(work + 0x170);
+    float speed = EILEEN_F32(work, 0x190);
+    float full[4];
+    int half = 0;
+
+    if (rate > 30) {
+        EILEEN_F32(work, 0x190) = speed * 30.0f / (float)rate;
+    }
+    if (g_eileen_turn) {
+        float dot = dir[0] * g_eileen_dir[0] + dir[2] * g_eileen_dir[2];
+        g_eileen_turn = 0;
+        if (dot > 0.5f && dot < 1.5f) { /* both are unit vectors in the ground plane */
+            memcpy(full, dir, sizeof(full));
+            dir[0] = 0.5f * (dir[0] + g_eileen_dir[0]);
+            dir[2] = 0.5f * (dir[2] + g_eileen_dir[2]);
+            half = 1;
+        }
+    }
+    ((Sh4EileenWorkFn)(uintptr_t)0x00441AE0u)(work);
+    if (half) {
+        memcpy(dir, full, sizeof(full));
+    }
+    EILEEN_F32(work, 0x190) = speed;
+    g_eileen_held = 0;
+}
+
 /* [tick] spring: 0x4216D0(x*, v*, target, amp, shape, stiff, damp) is a
  * damped spring with a random kick, stepped once per tick by 25 callers
  * (mostly enemy code; first seen on the world 4 peephole creatures, update
@@ -1274,6 +1484,21 @@ void patch_bind_operands(Sh4Site *sites, int count, int rate)
             imm = (uint32_t)((uintptr_t)&giant_head_entry - next);
             break;
         }
+        case SH4_OPERAND_EILEEN_ENTRY_JMP: {
+            uintptr_t next = image_base() + site->rva + 4u;
+            imm = (uint32_t)((uintptr_t)&eileen_entry - next);
+            break;
+        }
+        case SH4_OPERAND_EILEEN_HEALTH_CALL: {
+            uintptr_t next = image_base() + site->rva + 4u;
+            imm = (uint32_t)((uintptr_t)&eileen_health - next);
+            break;
+        }
+        case SH4_OPERAND_EILEEN_MOVE_CALL: {
+            uintptr_t next = image_base() + site->rva + 4u;
+            imm = (uint32_t)((uintptr_t)&eileen_move - next);
+            break;
+        }
         case SH4_OPERAND_SPRING_ENTRY_JMP: {
             uintptr_t next = image_base() + site->rva + 4u;
             imm = (uint32_t)((uintptr_t)&spring_entry - next);
@@ -1522,6 +1747,8 @@ static const char *knob_name(int knob)
         return "tick_slug";
     case SH4_KNOB_TICK_GIANT_HEAD:
         return "tick_giant_head";
+    case SH4_KNOB_TICK_EILEEN:
+        return "tick_eileen";
     default:
         return "none";
     }

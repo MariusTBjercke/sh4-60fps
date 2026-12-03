@@ -37,6 +37,26 @@ PLAYER_WORD_NAMES = ["pstate", "pblock", "panim", "forward", "hpmax", "lookat", 
                      "sceneframe"]
 PLAYER_SLOT = 0xFFFF
 
+# Entities whose slot does not start with a quaternion and a position: where those are instead (byte
+# offsets in the slot), and floats to log in place of the slot words +0x420..+0x42C.
+TRACK = {
+    0x44ADE0: {"pos": 0x1B0, "heading": 0x170, "floats": [0x190, 0x230, 0x008], "global": 0x010A1348},   # Eileen
+}
+TRACK_NAMES = ["speed per tick", "speed ramp", "condition", "health"]
+
+
+def track(arr, sl, read_u32):
+    """Fill pos, quat and words 6-9 of the rows of a tracked entity (sl: its slots as uint32)."""
+    for cb, t in TRACK.items():
+        for i in np.nonzero(arr["cb"] == cb)[0]:
+            f = sl[i].view(np.float32)
+            arr["pos"][i] = f[t["pos"] // 4: t["pos"] // 4 + 3]
+            h = t["heading"] // 4
+            yaw = np.arctan2(f[h], f[h + 2])
+            arr["quat"][i] = (0.0, np.sin(yaw / 2), 0.0, np.cos(yaw / 2))
+            arr["w"][i][6:] = [*(sl[i][o // 4] for o in t["floats"]), read_u32(t["global"])]
+
+
 F_MENU = 1
 F_SCENE = 2
 F_NOTGAME = 4

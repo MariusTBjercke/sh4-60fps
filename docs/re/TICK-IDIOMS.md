@@ -36,12 +36,11 @@ The haunting damage she takes (`0x539E40`, `0x53A8D0`) does use `1/fps`, so the 
 moves against a correct rate. Her condition matters later in the game, which makes this the first
 thing to measure.
 
-Not explained: the owner has played the hospital world with her at both rates and did not mention
-her speed. She stops near Henry, so a doubled top speed is hard to see while she follows closely.
-Measure before building anything: a tick hunt session in a world with Eileen, running away from her
-for half a minute at each rate. Her position is in the work struct at `+0x1B0`…`+0x1B8`.
-
-**Holding the whole callback to 30 updates a second is not the fix**: it draws her too.
+Measured on 2026-12-03 (`docs/validation/11-eileen-2026-12-04.md`): she changes state 2.00 times as
+often and walks 1.58 times as fast at 60 Hz, then stands and waits for Henry, so she covers the same
+distance. `[tick] eileen` runs her decisions on 30 ticks a second; her top speed, turning and
+regeneration are then the same at both rates. Foot placement, arm and head turn
+belong to the drawing and are still per tick.
 
 `0x4ED000` is another character built from the same parts (`0x441AE0`, `0x43E670`), models
 `0xF000F060`…; same speed, ramp (`0x4EC130`) and turn (`0x4EC610`) arithmetic. Who it is has not been
@@ -98,8 +97,7 @@ when a state starts look the same in the list and are fine (checked and dropped:
 
 ## 5. Order of work
 
-1. Measure Eileen (section 1). No new code is needed for that.
-2. If she is twice as fast: position first (`0x441B24`, `0x441B56`), then turning and the ramp, then
-   health and condition, each behind its own key.
+1. Eileen (section 1): done.
+2. `0x4ED000` and the scene `0x44B110`, if they turn out to matter: they use the same mover.
 3. The dice rolls (section 2) in one key, because they share one wrapper and one explanation.
 4. The `0x476170` enemy together with its roll, as the slugs were done.
