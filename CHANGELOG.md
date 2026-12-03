@@ -12,6 +12,8 @@
   `dev-quickload-confirm`; `docs/validation/11-quickload-2026-12-03.md`): the key opens the
   save screen as a load list in free play (Esc goes back to the game); a chosen slot is loaded
   through the title without further input. Shift + the key loads the slot saved last.
+  `quickload = 2` does the same without going through the title, in about 2 s instead of 10
+  (`docs/validation/11-quickload-direct-2026-12-03.md`).
 
 ### Fixed
 

@@ -199,7 +199,7 @@ skip_intro     = 0   ; 1 = dev: boot to the title menu (0x42CCF1) and no attract
 quicksave_slot = 0   ; 1..30: the save slot [keys] quicksave writes (overwrites it); 0 = off
 quicksave_label = 0  ; 1 = dev: that slot's row in the save/load list reads "Quick save HH:MM" (site dev-quicksave-label; see "Quick save")
 quicksave_menu = 0   ; 1 = dev: the quick save key opens the game's save screen anywhere; Shift + key writes quicksave_slot (see "Quick save")
-quickload = 0        ; 1 = dev: [keys] quickload opens the save screen as a load list; Shift + key loads the latest save (site dev-quickload-confirm; see "Quick save")
+quickload = 0        ; 1 = dev: [keys] quickload opens the save screen as a load list; Shift + key loads the latest save (site dev-quickload-confirm; see "Quick save"); 2 = the same without the title
 
 [debug]
 watch1         = 0   ; hex address: F6 arms a hardware write watch on the main thread and logs the writers (observe only)
@@ -351,6 +351,30 @@ The load follows the game's own path: the main loop's quit fade (`0x0107BF60 = 1
 screen `0x571B40` shows its list (`[4, 2, 7]`) it sets the cursor `0x013D1A0C` and the state to
 100, as confirming a slot does. A stage that does not arrive within 60 s stops the quick load
 with a log line.
+
+With `[dev] quickload = 2` the load skips the title (about 2 s from key to play,
+`docs/validation/11-quickload-direct-2026-12-03.md`). The quit fade is the
+same. Its teardown in the main loop (`0x415163`–`0x4151B7`: `0x414A00`, stack cleared to `[3]`,
+sound and file loader reset) is followed directly by `Present`, so the frame hook runs when the
+world is gone and the title has not had a tick. There the DLL
+
+1. reads the slot with the load screen's reader `0x56F220(0, step, slot)`, which decodes it into
+   the staging buffer `0x0107CD70` (the work buffer `0x0107CD68` is lent as for the quick save);
+2. writes what the load screen's states 100 and `0x67` write (`0x013D1A0C`/`0x013D1A9C` = slot,
+   `0x013D1AC4` = 0, slot header `+0x1C`/`+0x24`/`+0x25` → `0x013D1A90`/`0x013D1AA0`/
+   `0x013D1A68`), what the title sets for "Load" (`0x00FD5A74 = 1`, `0x00FD5A78 = 0`) and what
+   state 4 sub 0 sets (`0x006E8E88 = 1`);
+3. sets the stack to `[4, 2, 998]`.
+
+On the next tick the game runs the load screen's last step itself (`0x5729DE`: `0x414A00`,
+`0x4F53F0`, stack `[6, 2, 1, 0]`, `0x00FD5A74 = 1`); it returns before the screen draws, so none
+of its textures are needed. State `[6, 2, 1, 0]` (`0x4FA4B0`) then applies the staged save with
+`0x4FC5B0`, as after any load. The options are not read again. A cleared-game save (place label
+`0x12`, the load screen asks what to load), options never read from the save file
+(`0x013D1970 = 0`), a failed read or a code mismatch at start-up falls back to the way through
+the title. The log has the game heap's use (`0x011B6000`/`04`/`08`) after the quit and in play:
+each `0x414A00` allocates the model pools again, which the game itself does not give back
+(333 KB per load, by either way).
 
 **On-screen message (0.4.0, `src/osd.c`).** With `[osd] rate = 1` the rate key shows a
 short line in the top-right corner for 2 s (the last 0.4 s fades out): the new rate ("60 Hz",

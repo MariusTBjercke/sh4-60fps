@@ -449,7 +449,7 @@ static void apply_key(Sh4Config *config, const char *section, const char *key,
             return;
         }
         if (_stricmp(key, "quickload") == 0) {
-            set_int(&config->dev_quickload, value, 0, 1, section, key, line);
+            set_int(&config->dev_quickload, value, 0, 2, section, key, line);
             return;
         }
         if (_stricmp(key, "quicksave_menu") == 0) {

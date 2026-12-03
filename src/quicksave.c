@@ -112,8 +112,19 @@ static int g_menu;        /* [dev] quicksave_menu, after the code check */
  * choice (stack [3, 2, 3]) the DLL writes what its case 3 writes for item 2,
  * "Load" (next state 4); when the load screen 0x571B40 shows its list (stack
  * [4, 2, 7]) the DLL sets the list cursor 0x013D1A0C and the screen's state to
- * 100, which is what confirming a slot does (then read 0x56F220, restore
- * 0x56F540, state 6). */
+ * 100, which is what confirming a slot does (then read 0x56F220, state 6).
+ *
+ * [dev] quickload = 2 (way B) skips the title. The quit's teardown (main loop,
+ * 0x415163..0x4151B7) ends with the stack at [3] and is followed by Present, so
+ * the frame hook sees the world gone and the title not yet started. There it
+ * reads the slot into the staging buffer 0x0107CD70 (0x56F220), copies the
+ * header values the load screen's state 0x67 copies, sets what the title sets
+ * for "Load" (0x00FD5A74 = 1, 0x00FD5A78 = 0) and the stack to [4, 2, 998]: the
+ * load screen's last step (0x5729DE), which the game then runs itself on the
+ * next tick (0x414A00, 0x4F53F0, stack [6, 2, 1, 0]). That step returns before
+ * the screen draws anything, so none of its textures are needed. Anything
+ * unexpected before the stack is written falls back to the way through the
+ * title. */
 #define VA_STATE_STACK 0x01236D4Cu   /* int[15]; 0x555C50 writes [depth] */
 #define VA_LOOP_FADE 0x0107BF60u     /* main loop fade: 1 starts the quit to the title */
 #define VA_QUIT_SOUND 0x0062FFE0u    /* set with it by the pause menu's quit (read by 0x4F8B40) */
@@ -133,13 +144,47 @@ static int g_menu;        /* [dev] quicksave_menu, after the code check */
 #define FN_SOUND 0x0056CC40u         /* (id) */
 #define SOUND_BUZZER 0x9C44u         /* what 0x571130 plays for an unusable slot */
 #define QL_TIMEOUT_MS 60000u
+#define VA_STATE_DEPTH 0x01236D48u
+#define SLOT_READER 0x0056F220u       /* (0, step, slot): the counterpart of SAVE_SLOT_WRITER */
+#define LOAD_FINISH_STATE 998         /* 0x3E6 of 0x571B40 */
+#define LABEL_CLEARED_GAME 0x12       /* header +0x10: the load screen asks what to load */
+#define VA_OPTIONS_LOADED 0x013D1970u /* 0 = the load screen also takes the options from the card */
+#define VA_LOAD_SLOT 0x013D1A9Cu      /* state 100: = the cursor */
+#define VA_LOAD_CHOICE 0x013D1AC4u    /* state 100: = 0 (cleared-game choice) */
+#define VA_LOAD_FADE 0x013D1AACu
+#define VA_LOAD_HDR_0C 0x013D1A90u    /* state 0x67: slot header +0x1C */
+#define VA_LOAD_HDR_14 0x013D1AA0u    /* header +0x24, signed byte */
+#define VA_LOAD_HDR_15 0x013D1A68u    /* header +0x25, signed byte */
+#define VA_START_MODE 0x00FD5A74u     /* 1 = load the staged save (read by 0x4F53F0 and 0x4FA4D2) */
+#define VA_START_EXTRA 0x00FD5A78u
+#define VA_STATE4_INPUT 0x006E8E88u   /* = 1 by 0x4052D0 in state 4 sub 0 */
+#define VA_HEAP_BASE 0x011B6000u
+#define VA_HEAP_TOP 0x011B6004u
+#define VA_HEAP_END 0x011B6008u
+#define PLAY_STATE 4                  /* stack [6, 2, 1, n, 4]: playing */
 
 typedef void(__cdecl *SoundFn)(int id);
 
 static int g_ql;                  /* [dev] quickload, after the code check */
 static volatile int g_ql_mode;    /* 1 while the save screen is open as a load list */
 static int g_ql_slot = -1;        /* 0-based slot to load */
-static int g_ql_stage;            /* 0 idle, 1 quit fade, 2 title, 3 load list */
+static int g_ql_stage;            /* 0 idle, 1 quit fade, 2 title, 3 load list, 4 direct load running */
+static int g_ql_direct;           /* [dev] quickload = 2, after the code check */
+
+/* What the direct load relies on: the teardown before Present, the load
+ * state's handler, the slot reader and the load screen's last step. */
+static const struct {
+    uint32_t va;
+    uint8_t bytes[16];
+} g_direct_code[] = {
+    {0x00415163u, {0x89, 0x35, 0x60, 0xBF, 0x07, 0x01, 0xE8, 0x92, 0xF8, 0xFF, 0xFF, 0xE8, 0x7D, 0x0A, 0x14, 0x00}},
+    {0x00415173u, {0x6A, 0x03, 0x56, 0xE8, 0x95, 0x0A, 0x14, 0x00, 0xE8, 0xD0, 0x23, 0x10, 0x00, 0xE8, 0x9B, 0x9C}},
+    {0x0042CF10u, {0xE8, 0x0B, 0x8D, 0x12, 0x00, 0xE8, 0x26, 0x8D, 0x12, 0x00, 0x83, 0xF8, 0x04, 0x77, 0x1A, 0xFF}},
+    {0x0056F220u, {0x8B, 0x44, 0x24, 0x08, 0x85, 0xC0, 0x75, 0x0A, 0xC7, 0x05, 0x78, 0x19, 0x3D, 0x01, 0x00, 0x00}},
+    {0x00571B4Du, {0xE8, 0xEE, 0x4E, 0xFE, 0xFF, 0x83, 0xC4, 0x04, 0xE8, 0xC6, 0x40, 0xFE, 0xFF, 0xE8, 0x81, 0xDC}},
+    {0x005728CEu, {0x2D, 0xE6, 0x03, 0x00, 0x00, 0x0F, 0x84, 0x05, 0x01, 0x00, 0x00, 0x48, 0x0F, 0x84, 0xBD, 0xFC}},
+    {0x00572A01u, {0xE8, 0xFA, 0x1F, 0xEA, 0xFF, 0xE8, 0xE5, 0x29, 0xF8, 0xFF, 0xE8, 0xE0, 0x31, 0xFE, 0xFF, 0x6A}},
+};
 static DWORD g_ql_since;
 static int g_ql_was_down;
 static int g_menu_open;   /* 1 from the key until the callback reports done */
@@ -312,14 +357,30 @@ int quicksave_enabled(void)
            (g_ql && sh4_hotkey(SH4_KEY_QUICKLOAD) != 0);
 }
 
-void quickload_configure(int enabled)
+static int direct_code_ok(void)
 {
-    g_ql = (enabled && sh4_hotkey(SH4_KEY_QUICKLOAD) != 0 && menu_code_ok()) ? 1 : 0;
+    size_t i;
+    for (i = 0; i < _countof(g_direct_code); ++i) {
+        if (memcmp((const void *)(uintptr_t)g_direct_code[i].va, g_direct_code[i].bytes,
+                   sizeof(g_direct_code[i].bytes)) != 0) {
+            log_warn("quickload: direct load off (through the title instead): code at 0x%08X is not "
+                     "the expected build", (unsigned)g_direct_code[i].va);
+            return 0;
+        }
+    }
+    return 1;
+}
+
+void quickload_configure(int mode)
+{
+    g_ql = (mode && sh4_hotkey(SH4_KEY_QUICKLOAD) != 0 && menu_code_ok()) ? 1 : 0;
+    g_ql_direct = (g_ql && mode == 2 && direct_code_ok()) ? 1 : 0;
     if (g_ql) {
         log_line(0, "quickload: key 0x%02X opens the save screen as a load list; Shift + key loads "
-                    "the latest save (dev; free play only)", sh4_hotkey(SH4_KEY_QUICKLOAD));
-    } else if (enabled) {
-        log_warn("quickload: [dev] quickload = 1 needs [keys] quickload; off");
+                    "the latest save; %s (dev; free play only)", sh4_hotkey(SH4_KEY_QUICKLOAD),
+                 g_ql_direct ? "loads directly" : "loads through the title");
+    } else if (mode) {
+        log_warn("quickload: [dev] quickload = %d needs [keys] quickload; off", mode);
     }
 }
 
@@ -347,6 +408,9 @@ static const char *blocked_reason(void)
     }
     if (g_menu_open) {
         return "the save screen is still open";
+    }
+    if (g_ql_stage != 0) {
+        return "a quick load is running";
     }
     return NULL;
 }
@@ -501,8 +565,8 @@ static void quickload_start(int slot)
     *(volatile int32_t *)(uintptr_t)VA_LOOP_FADE = 1;
     g_ql_stage = 1;
     g_ql_since = GetTickCount();
-    log_line(0, "quickload: loading slot %d: quit to the title (world %d scene %d)", slot + 1,
-             rd(VA_WORLD), rd(VA_SCENE));
+    log_line(0, "quickload: loading slot %d: %s (world %d scene %d)", slot + 1,
+             g_ql_direct ? "directly" : "quit to the title", rd(VA_WORLD), rd(VA_SCENE));
     _snprintf_s(text, sizeof(text), _TRUNCATE, "Loading slot %d", slot + 1);
     osd_show_quicksave(text, 0);
 }
@@ -515,6 +579,81 @@ static void quickload_abort(const char *why)
     g_ql_slot = -1;
 }
 
+static void log_heap(const char *when)
+{
+    uint32_t base = (uint32_t)rd(VA_HEAP_BASE);
+    log_line(0, "quickload: game heap %s: %u of %u KB", when, ((uint32_t)rd(VA_HEAP_TOP) - base) / 1024u,
+             ((uint32_t)rd(VA_HEAP_END) - base) / 1024u);
+}
+
+/* Right after the quit's teardown, before the title's first tick: stage the
+ * slot and hand over to the load screen's last step. Returns 0 with the game's
+ * state as the quit left it when the title has to do it. */
+static int quickload_direct(int slot)
+{
+    const uint8_t *header = (const uint8_t *)(uintptr_t)(VA_CARD_DIR + 0x20u + (uint32_t)slot * 0x30u);
+    const char *why = NULL;
+    int result = -99;
+    int calls = 0;
+    void *old_work;
+    int i;
+    if (rd(VA_STATE_DEPTH) != 0 || *stack_at(1) != 0 || *stack_at(2) != 0) {
+        why = "the title has started";
+    } else if (!slot_used(slot)) {
+        why = "the slot is empty";
+    } else if (*(const volatile int32_t *)(header + 0x10) == LABEL_CLEARED_GAME) {
+        why = "a cleared-game save asks what to load";
+    } else if (rd(VA_OPTIONS_LOADED) == 0) {
+        why = "the options have not been read from the save file";
+    }
+    if (why != NULL) {
+        log_line(0, "quickload: not directly (%s); through the title", why);
+        return 0;
+    }
+    log_heap("after the quit");
+    old_work = *g_work_ptr; /* as for the quick save: NULL or stale */
+    *g_work_ptr = g_work;
+    __try {
+        SaveWriterFn read = (SaveWriterFn)(uintptr_t)SLOT_READER;
+        result = read(0, 0, slot);
+        ++calls;
+        while (result == 1 && calls < 8) {
+            result = read(0, 1, slot);
+            ++calls;
+        }
+    } __except (1) {
+        result = -98;
+    }
+    *g_work_ptr = old_work;
+    if (result != 0) {
+        log_warn("quickload: reading slot %d failed (result %d after %d calls); through the title",
+                 slot + 1, result, calls);
+        return 0;
+    }
+    /* Load screen, state 100 and state 0x67 (the directory +0x3C/+0x44/+0x45
+     * + slot * 0x30 is the slot header +0x1C/+0x24/+0x25). */
+    *(volatile int32_t *)(uintptr_t)VA_LOAD_CURSOR = slot;
+    *(volatile int32_t *)(uintptr_t)VA_LOAD_SLOT = slot;
+    *(volatile int32_t *)(uintptr_t)VA_LOAD_CHOICE = 0;
+    *(volatile int32_t *)(uintptr_t)VA_LOAD_HDR_0C = *(const volatile int32_t *)(header + 0x1C);
+    *(volatile int32_t *)(uintptr_t)VA_LOAD_HDR_14 = *(const volatile int8_t *)(header + 0x24);
+    *(volatile int32_t *)(uintptr_t)VA_LOAD_HDR_15 = *(const volatile int8_t *)(header + 0x25);
+    *(volatile int32_t *)(uintptr_t)VA_LOAD_FADE = 0;
+    /* Title, "Load" chosen (0x52AA5B..), and state 4 sub 0. */
+    *(volatile int32_t *)(uintptr_t)VA_START_EXTRA = 0;
+    *(volatile int32_t *)(uintptr_t)VA_START_MODE = 1;
+    *(volatile int32_t *)(uintptr_t)VA_STATE4_INPUT = 1;
+    for (i = 3; i < 15; ++i) {
+        *stack_at(i) = 0;
+    }
+    *stack_at(2) = LOAD_FINISH_STATE;
+    *stack_at(1) = 2;
+    *stack_at(0) = GAME_STATE_LOAD;
+    log_line(0, "quickload: slot %d read (%d calls) -> load screen state %d", slot + 1, calls,
+             LOAD_FINISH_STATE);
+    return 1;
+}
+
 /* Every frame: drive the title and the load screen once a load is under way. */
 static void quickload_frame(void)
 {
@@ -522,13 +661,17 @@ static void quickload_frame(void)
         return;
     }
     if (GetTickCount() - g_ql_since > QL_TIMEOUT_MS) {
-        quickload_abort("timeout");
+        quickload_abort(g_ql_stage == 4 ? "timeout before play" : "timeout");
         return;
     }
     __try {
         switch (g_ql_stage) {
         case 1: /* quit fade, then the title */
             if (*stack_at(0) == 3) {
+                if (g_ql_direct && quickload_direct(g_ql_slot)) {
+                    g_ql_stage = 4;
+                    break;
+                }
                 g_ql_stage = 2;
                 log_line(0, "quickload: at the title");
             }
@@ -561,6 +704,18 @@ static void quickload_frame(void)
                 g_ql_slot = -1;
             } else if (*stack_at(0) == 6) {
                 quickload_abort("back in game");
+            }
+            break;
+        case 4: /* direct: the game builds the saved world */
+            if (*stack_at(0) == 6 && *stack_at(1) == 2 && *stack_at(2) == 1 &&
+                *stack_at(3) != 0 && *stack_at(4) == PLAY_STATE) {
+                log_line(0, "quickload: slot %d in play after %lu ms (world %d scene %d)", g_ql_slot + 1,
+                         (unsigned long)(GetTickCount() - g_ql_since), rd(VA_WORLD), rd(VA_SCENE));
+                log_heap("in play");
+                g_ql_stage = 0;
+                g_ql_slot = -1;
+            } else if (*stack_at(0) == 3) {
+                quickload_abort("the game went to the title");
             }
             break;
         }

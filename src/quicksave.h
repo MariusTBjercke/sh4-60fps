@@ -8,7 +8,7 @@
  * screen; Shift + key writes the slot); dll_dir holds sh4_60fps_quicksave.txt. */
 void quicksave_configure(int slot_1based, int label, int menu, const wchar_t *dll_dir);
 /* [dev] quickload with [keys] quickload: a load list in free play. */
-void quickload_configure(int enabled);
+void quickload_configure(int mode); /* 1 = through the title, 2 = directly */
 /* Target of the dev-quickload-confirm site (data/sites.json). */
 void quickload_confirm_thunk(void);
 /* Target of the dev-quicksave-label site (data/sites.json). */
