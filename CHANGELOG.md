@@ -2,6 +2,13 @@
 
 ## [Unreleased]
 
+### Added
+
+- Developer `[dev] quicksave_menu` (off in the shipped ini;
+  `docs/validation/11-quicksave-menu-2026-12-03.md`): the `[keys] quicksave` key opens the
+  game's own save screen, the one the red notebook opens, anywhere in free play, so any slot can
+  be chosen; Shift + the key still writes `quicksave_slot` directly.
+
 ### Fixed
 
 - `[tick] spring` (on in the shipped ini; new sites `tick-spring-*`;

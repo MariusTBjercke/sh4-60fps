@@ -470,7 +470,7 @@ static void on_process_attach(HINSTANCE instance)
     }
     trace_start(config.debug_trace);
     report_start(dir);
-    quicksave_configure(config.dev_quicksave_slot, config.dev_quicksave_label, dir);
+    quicksave_configure(config.dev_quicksave_slot, config.dev_quicksave_label, config.dev_quicksave_menu, dir);
     if (config.debug_entities) {
         entity_probe_start();
     }

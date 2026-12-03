@@ -163,6 +163,7 @@ void ini_defaults(Sh4Config *config)
     config->dev_skip_intro = 0;
     config->dev_quicksave_slot = 0;
     config->dev_quicksave_label = 0;
+    config->dev_quicksave_menu = 0;
     config->interp_camera = 0;
     config->interp_actors = 0;
     config->interp_replay = 0;
@@ -443,6 +444,10 @@ static void apply_key(Sh4Config *config, const char *section, const char *key,
         }
         if (_stricmp(key, "quicksave_label") == 0) {
             set_int(&config->dev_quicksave_label, value, 0, 1, section, key, line);
+            return;
+        }
+        if (_stricmp(key, "quicksave_menu") == 0) {
+            set_int(&config->dev_quicksave_menu, value, 0, 1, section, key, line);
             return;
         }
         if (_stricmp(key, "skip_intro") == 0) {

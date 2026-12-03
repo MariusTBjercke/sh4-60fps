@@ -30,6 +30,7 @@
 #include <windows.h>
 #include <stdint.h>
 #include <stdio.h>
+#include <string.h>
 
 #include "ini.h"
 #include "log.h"
@@ -55,6 +56,51 @@
 #define VA_TEXT_DRAW 0x00559E70u    /* (glyph buffer, x, y); 0x50B580 = this on a message */
 #define VA_TEXT_RESET 0x005573D0u   /* (0): what 0x50B580 calls after the draw */
 #define GLYPH_END 0xFFFFu           /* end of a glyph buffer, followed by 0x8000 */
+
+/* [dev] quicksave_menu: what the red notebook does (docs/architecture/TICK-HUNT.md,
+ * phase 6). Its start event 0x4CCF80 runs the setup 0x4CCD60 (clears the
+ * block 0x00FD14F8..0x00FD1577, sets up the fade sprite, makes a helper
+ * entity 0x00FD1578 in category 0x40); its per-tick handler 0x4CCFE0 then
+ * calls 0x4141A0 (0x00ECB210 = 0), opens the in-game menu in mode 1
+ * (0x4F8DD0 through the thunk 0x4D0C60) and hands it the save callback
+ * 0x4CCDC0 (0x4F8E40 through 0x4D0C80). The callback runs the save screen
+ * (0x571AC0/0x571B10, 0x570760), closes the menu (0x4F8E60), frees the helper
+ * entity and sets 0x00FD1577; the handler then clears 0x00FD1570 and calls
+ * 0x4141B0 (0x00ECB210 = 1). Here the key does the first half between two
+ * ticks and the frame hook does the second half once 0x00FD1577 is set. */
+#define FN_NOTEBOOK_SETUP 0x004CCD60u
+#define FN_PAUSE_OFF 0x004141A0u     /* 0x00ECB210 = 0 */
+#define FN_PAUSE_ON 0x004141B0u      /* 0x00ECB210 = 1 */
+#define FN_MENU_OPEN 0x004F8DD0u     /* returns 1 when the menu request was made */
+#define FN_MENU_CALLBACK 0x004F8E40u /* (callback): stored while a menu is active */
+#define FN_SAVE_CALLBACK 0x004CCDC0u
+#define VA_MENU_ALLOWED 0x0107BF50u  /* 0x4F8DD0 opens nothing while 0 */
+#define VA_NB_FADE 0x00FD1570u       /* float fade level of the save screen */
+#define VA_NB_DONE 0x00FD1577u       /* byte: the callback has finished */
+#define VA_NB_HELPER 0x00FD1578u     /* helper entity slot (freed by the callback) */
+#define FN_SLOT_FREE 0x00553AA0u     /* (slot): what the callback uses to free it */
+
+typedef void(__cdecl *VoidFn)(void);
+typedef int(__cdecl *IntFn)(void);
+typedef int(__cdecl *SetCallbackFn)(uint32_t callback);
+
+static const struct {
+    uint32_t va;
+    uint8_t bytes[8];
+} g_menu_code[] = {
+    {FN_NOTEBOOK_SETUP, {0x57, 0x33, 0xC0, 0xB9, 0x20, 0x00, 0x00, 0x00}},
+    {FN_PAUSE_OFF, {0xC7, 0x05, 0x10, 0xB2, 0xEC, 0x00, 0x00, 0x00}},
+    {FN_PAUSE_ON, {0xC7, 0x05, 0x10, 0xB2, 0xEC, 0x00, 0x01, 0x00}},
+    {FN_MENU_OPEN, {0xA1, 0x50, 0xBF, 0x07, 0x01, 0x85, 0xC0, 0x74}},
+    {FN_MENU_CALLBACK, {0xA1, 0x54, 0xBF, 0x07, 0x01, 0x85, 0xC0, 0x74}},
+    {FN_SAVE_CALLBACK, {0x0F, 0xB6, 0x05, 0x75, 0x15, 0xFD, 0x00, 0x53}},
+    {FN_SLOT_FREE, {0x57, 0x8B, 0x7C, 0x24, 0x08, 0x85, 0xFF, 0x74}},
+};
+typedef void(__cdecl *SlotFreeFn)(void *slot);
+
+static int g_menu;        /* [dev] quicksave_menu, after the code check */
+static int g_menu_open;   /* 1 from the key until the callback reports done */
+static DWORD g_menu_since;
 
 typedef int(__cdecl *SaveWriterFn)(int unused, int step, int slot);
 typedef void(__cdecl *TextDrawFn)(const uint16_t *glyphs, int x, int y);
@@ -179,9 +225,29 @@ __declspec(naked) void quicksave_label_thunk(void)
     }
 }
 
-void quicksave_configure(int slot_1based, int label, const wchar_t *dll_dir)
+static int menu_code_ok(void)
+{
+    size_t i;
+    for (i = 0; i < _countof(g_menu_code); ++i) {
+        if (memcmp((const void *)(uintptr_t)g_menu_code[i].va, g_menu_code[i].bytes,
+                   sizeof(g_menu_code[i].bytes)) != 0) {
+            log_warn("quicksave: save menu off: code at 0x%08X is not the expected build",
+                     (unsigned)g_menu_code[i].va);
+            return 0;
+        }
+    }
+    return 1;
+}
+
+void quicksave_configure(int slot_1based, int label, int menu, const wchar_t *dll_dir)
 {
     g_slot = (slot_1based >= 1 && slot_1based <= SAVE_SLOTS) ? slot_1based : 0;
+    g_menu = (menu && menu_code_ok()) ? 1 : 0;
+    if (g_menu && sh4_hotkey(SH4_KEY_QUICKSAVE) != 0) {
+        log_line(0, "quicksave: key 0x%02X opens the save screen (dev; free play only)%s",
+                 sh4_hotkey(SH4_KEY_QUICKSAVE),
+                 g_slot != 0 ? "; Shift + key writes the quick save slot" : "");
+    }
     g_label = (label && g_slot != 0) ? 1 : 0;
     if (g_label && dll_dir != NULL &&
         sh4_path_join(g_label_path, dll_dir, L"sh4_60fps_quicksave.txt")) {
@@ -191,7 +257,7 @@ void quicksave_configure(int slot_1based, int label, const wchar_t *dll_dir)
     if (g_slot != 0 && sh4_hotkey(SH4_KEY_QUICKSAVE) != 0) {
         log_line(0, "quicksave: key 0x%02X writes save slot %d (dev; free play only)",
                  sh4_hotkey(SH4_KEY_QUICKSAVE), g_slot);
-    } else if (sh4_hotkey(SH4_KEY_QUICKSAVE) != 0) {
+    } else if (sh4_hotkey(SH4_KEY_QUICKSAVE) != 0 && !g_menu) {
         log_warn("quicksave: [keys] quicksave is set but [dev] quicksave_slot is not 1..%d; off",
                  SAVE_SLOTS);
     }
@@ -199,7 +265,7 @@ void quicksave_configure(int slot_1based, int label, const wchar_t *dll_dir)
 
 int quicksave_enabled(void)
 {
-    return g_slot != 0 && sh4_hotkey(SH4_KEY_QUICKSAVE) != 0;
+    return (g_slot != 0 || g_menu) && sh4_hotkey(SH4_KEY_QUICKSAVE) != 0;
 }
 
 static int32_t rd(uint32_t va)
@@ -224,7 +290,82 @@ static const char *blocked_reason(void)
     if (rd(VA_PSTATE) >= 100 || rd(VA_EVLOCK) != 0) {
         return "an event or cutscene is running";
     }
+    if (g_menu_open) {
+        return "the save screen is still open";
+    }
     return NULL;
+}
+
+/* Between two ticks: what the notebook's start event and its handler's state 0 do. */
+static void menu_open(void)
+{
+    const char *why = blocked_reason();
+    int opened = 0;
+    if (why == NULL && rd(VA_MENU_ALLOWED) == 0) {
+        why = "the game allows no menu here";
+    }
+    if (why != NULL) {
+        char text[64];
+        log_line(0, "quicksave: save screen not now (%s)", why);
+        _snprintf_s(text, sizeof(text), _TRUNCATE, "Save screen refused: %s", why);
+        osd_show_quicksave(text, 1);
+        MessageBeep(MB_ICONHAND);
+        return;
+    }
+    __try {
+        ((VoidFn)(uintptr_t)FN_NOTEBOOK_SETUP)();
+        ((VoidFn)(uintptr_t)FN_PAUSE_OFF)();
+        opened = ((IntFn)(uintptr_t)FN_MENU_OPEN)();
+        if (opened) {
+            ((SetCallbackFn)(uintptr_t)FN_MENU_CALLBACK)(FN_SAVE_CALLBACK);
+        }
+    } __except (1) {
+        log_warn("quicksave: opening the save screen faulted");
+        osd_show_quicksave("Save screen failed: the game faulted", 1);
+        MessageBeep(MB_ICONHAND);
+        return;
+    }
+    if (!opened) {
+        /* Undo the setup: free the helper entity, pause flag back. */
+        __try {
+            void *helper = *(void *volatile *)(uintptr_t)VA_NB_HELPER;
+            if (helper != NULL) {
+                ((SlotFreeFn)(uintptr_t)FN_SLOT_FREE)(helper);
+                *(void *volatile *)(uintptr_t)VA_NB_HELPER = NULL;
+            }
+            ((VoidFn)(uintptr_t)FN_PAUSE_ON)();
+        } __except (1) {
+        }
+        log_warn("quicksave: the menu request was refused (menu %d, request %d)", rd(VA_MENU),
+                 rd(VA_MENU_REQ));
+        osd_show_quicksave("Save screen refused by the game", 1);
+        MessageBeep(MB_ICONHAND);
+        return;
+    }
+    g_menu_open = 1;
+    g_menu_since = GetTickCount();
+    log_line(0, "quicksave: save screen opened (world %d scene %d)", rd(VA_WORLD), rd(VA_SCENE));
+}
+
+/* Every frame while it is open: the handler's state 1. */
+static void menu_poll(void)
+{
+    DWORD age = GetTickCount() - g_menu_since;
+    if (*(volatile uint8_t *)(uintptr_t)VA_NB_DONE != 0) {
+        *(volatile float *)(uintptr_t)VA_NB_FADE = 0.0f;
+        ((VoidFn)(uintptr_t)FN_PAUSE_ON)();
+        g_menu_open = 0;
+        log_line(0, "quicksave: save screen closed after %lu ms (world %d scene %d)",
+                 (unsigned long)age, rd(VA_WORLD), rd(VA_SCENE));
+        return;
+    }
+    /* The menu went away without the callback finishing (state change, load):
+     * put the pause flag back so play is not left paused. */
+    if (age > 3000 && rd(VA_MENU) == 0 && rd(VA_MENU_REQ) == 0) {
+        ((VoidFn)(uintptr_t)FN_PAUSE_ON)();
+        g_menu_open = 0;
+        log_warn("quicksave: the save screen ended without its done flag; pause flag restored");
+    }
 }
 
 static int game_has_focus(void)
@@ -244,12 +385,19 @@ void quicksave_on_frame(void)
     if (sh4_hotkey(SH4_KEY_QUICKSAVE) == 0) {
         return;
     }
+    if (g_menu_open) {
+        menu_poll();
+    }
     down = sh4_hotkey_down(SH4_KEY_QUICKSAVE);
     if (!down || g_was_down || !game_has_focus()) {
         g_was_down = down;
         return;
     }
     g_was_down = down;
+    if (g_menu && (GetAsyncKeyState(VK_SHIFT) & 0x8000) == 0) {
+        menu_open();
+        return;
+    }
     if (g_slot == 0) {
         /* The key is set but [dev] quicksave_slot is not (logged at start-up):
          * no save and no beep, as before; only the on-screen reason. */

@@ -59,6 +59,7 @@ Baseline: `docs/validation/<baseline file>` or "first run, see below"
 | `11-quicksave-osd-2026-12-02.md` | Developer quick save: on-screen message and "Quick save HH:MM" list label in the place names' font; owner: works, same size | 11 |
 | `11-ghost-attack-2026-12-02.md` | World 2 ghosts: movement and the 5 s life drain already in seconds; six per-tick rolls (`0x4215D0 < p`) 2× at 60 Hz, scaled by `[tick] ghost_attack`; owner: no clear difference at 60 and 30 Hz | 11 |
 | `11-flame-entity-2026-12-02.md` | Candles as entities (callback `0x5461D0`) at the rock, world 3: entry `JMP` to the flame hold; looping ambient scene no longer blocks F7 | 11 |
+| `11-quicksave-menu-2026-12-03.md` | `[dev] quicksave_menu`: the quick save key opens the red notebook's save screen anywhere; five opens in worlds 1 and 6, saves load; Shift + key still writes slot 30 | 11 |
 | `11-slug-2026-12-03.md` | Apartment world slugs: pause roll, tail and turn per tick; pauses 0.173 / 0.084 per second at 60 / 30 Hz before, 0.095 / 0.102 after `[tick] slug` | 11 |
 | `11-spring-2026-12-02.md` | World 4 peephole creatures: the sway spring `0x4216D0` stepped per tick, 2× at 60 Hz; `[tick] spring` sets its parameters per step; 2.13 / 2.06 zero crossings per second at 60 / 30 Hz after the fix | 11 |
 | `11-wall-attack-2026-12-02.md` | Escalator wall enemies: three per-tick rolls while hidden (`0x49D270`), 2× at 60 Hz; `[tick] wall_attack` scales them; hidden time 1.70 / 1.63 s at 60 / 30 Hz after the fix | 11 |

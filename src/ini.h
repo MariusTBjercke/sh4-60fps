@@ -70,6 +70,7 @@ typedef struct Sh4Config {
     int osd_quicksave;  /* [osd] quicksave: 1 = show "Saved to slot N" (or why not) on screen for ~2 s after the quick save key */
     int dev_quicksave_slot; /* [dev] quicksave_slot: 1..30, 0 = off */
     int dev_quicksave_label; /* [dev] quicksave_label: 1 = that slot's row in the save/load list reads Quick save HH:MM */
+    int dev_quicksave_menu; /* [dev] quicksave_menu: 1 = the quick save key opens the game's save screen (the red notebook's) anywhere */
     int dev_skip_intro; /* 1 = dev: boot straight to the title menu, no attract movie */
 
     int interp_camera;

@@ -4,8 +4,9 @@
 #include <wchar.h>
 
 /* [dev] quicksave_slot (1..30, 0 = off) with [keys] quicksave; label =
- * [dev] quicksave_label; dll_dir holds sh4_60fps_quicksave.txt. */
-void quicksave_configure(int slot_1based, int label, const wchar_t *dll_dir);
+ * [dev] quicksave_label; menu = [dev] quicksave_menu (the key opens the save
+ * screen; Shift + key writes the slot); dll_dir holds sh4_60fps_quicksave.txt. */
+void quicksave_configure(int slot_1based, int label, int menu, const wchar_t *dll_dir);
 /* Target of the dev-quicksave-label site (data/sites.json). */
 void quicksave_label_thunk(void);
 int quicksave_enabled(void);

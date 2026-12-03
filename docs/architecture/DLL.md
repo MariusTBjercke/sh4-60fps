@@ -198,6 +198,7 @@ quicksave      = 0   ; 1 = dev: after [keys] quicksave, "Saved to slot N" for ~2
 skip_intro     = 0   ; 1 = dev: boot to the title menu (0x42CCF1) and no attract movie (0x52A8AB); any tick rate
 quicksave_slot = 0   ; 1..30: the save slot [keys] quicksave writes (overwrites it); 0 = off
 quicksave_label = 0  ; 1 = dev: that slot's row in the save/load list reads "Quick save HH:MM" (site dev-quicksave-label; see "Quick save")
+quicksave_menu = 0   ; 1 = dev: the quick save key opens the game's save screen anywhere; Shift + key writes quicksave_slot (see "Quick save")
 
 [debug]
 watch1         = 0   ; hex address: F6 arms a hardware write watch on the main thread and logs the writers (observe only)
@@ -324,6 +325,17 @@ proportional font the place names use (code `0x100 - c`, space 0, as the parser 
 does after `\h`); plain text through `0x556730` came out in the larger fixed-width cells, and a
 raw lowercase `e` would end the string there. The save file is not changed, so the label
 disappears with the DLL or the key off.
+
+With `[dev] quicksave_menu = 1` (after 0.5.2) the key opens the game's own save screen, the
+one the red notebook in room 302 opens, so any slot can be picked; Shift + the key still writes
+`quicksave_slot` directly. Between two ticks the DLL does what the notebook does: the setup
+`0x4CCD60` (fade sprite, helper entity `0x00FD1578`), `0x4141A0` (`0x00ECB210 = 0`), the menu
+request `0x4F8DD0` (mode 1) and the save callback `0x4CCDC0` stored by `0x4F8E40`. While the
+screen is open the in-game menu runs the callback every tick; when it sets `0x00FD1577` the
+frame hook clears the fade `0x00FD1570` and calls `0x4141B0`. Refused like the quick save
+outside free play, and also while `0x0107BF50` (menus allowed) is 0. The entry bytes of the
+seven functions it calls are checked at start-up; a mismatch turns it off with a log line.
+Findings: `docs/architecture/TICK-HUNT.md`, phase 6.
 
 **On-screen message (0.4.0, `src/osd.c`).** With `[osd] rate = 1` the rate key shows a
 short line in the top-right corner for 2 s (the last 0.4 s fades out): the new rate ("60 Hz",
