@@ -54,7 +54,7 @@ kept locally in `docs/local/` (git-ignored).
 
 What 0.1.0 contains (each item has its evidence in `docs/validation/`):
 
-- **Proxy and patch engine** (items 02–04): chains to `d3d8_upstream.dll`, verifies 147 sites from
+- **Proxy and patch engine** (items 02–04): chains to `d3d8_upstream.dll`, verifies every site in
   `data/sites.json` by bytes, logs every decision; per-frame telemetry (`[telemetry]`).
 - **True 60 Hz simulation, strategy A** (item 09, `docs/re/TICK-RATE.md`): scheduler 60 Hz,
   `dt = 1/60`, the animation timebase, the shared `1/30` untouched. Owner-verified: steady 60 Hz,
@@ -113,11 +113,20 @@ What 0.1.0 contains (each item has its evidence in `docs/validation/`):
   own, and `[tick] scene_lock` lets F7 through during a looping ambient scene
   (`docs/validation/11-flame-entity-2026-12-02.md`); `[tick] scene_jump` also guards the int16
   rotation channel type 13 (`0x56067C`, scene version >= 1; from an audit, not seen in game).
+- **0.6.0** (owner-verified): `[tick] eileen`, her decisions, waits, regeneration and condition
+  (update `0x44ADE0`) run on 30 ticks a second while she walks and draws on all
+  (`docs/validation/11-eileen-2026-12-04.md`); `[tick] giant_head`, the eyes `0x4E2EB0`
+  (`docs/validation/11-giant-head-2026-12-03.md`); `[tick] slug`, the world 6 slugs `0x48BD30`
+  (`docs/validation/11-slug-2026-12-03.md`); `[tick] spring`, the sway spring `0x4216D0` with 25 callers
+  (`docs/validation/11-spring-2026-12-02.md`); `[fixes] load_memory`, the stock leak of 333 KB per load
+  in `0x414A00` (`docs/validation/11-load-memory-2026-12-03.md`); developer `[dev] quicksave_menu` and
+  `quickload` (F5 and F9 in the owner's ini); the tick hunt tools (`docs/architecture/TICK-HUNT.md`).
 - **Interpolation prototype** (item 07, `[interp]`, off): D3D8 record/replay with a VS-constant
   blend. Superseded by strategy A for the release; kept for research
   (`docs/architecture/INTERPOLATION.md`).
 
-Open (`docs/re/TICK-RATE.md` §5.1, `docs/re/OPEN-QUESTIONS.md`): RNG per tick, the window-look
+Open (`docs/re/TICK-RATE.md` §5.1, `docs/re/OPEN-QUESTIONS.md`): about 20 enemy rolls per tick (`docs/re/TICK-IDIOMS.md`), Eileen's head
+turn and foot placement, the window-look
 schedule (Q23; the knock jolt is fixed by `[tick] knock`), loading videos, the `0x534620` speed-burst gate, route time delta (Q17), the clip
 crossfade, the dogs' turn step `0x48D560` and state 19 jitter, OTSMod's own camera. Gamepad behaviour after the mouse changes is untested.
 
@@ -212,7 +221,7 @@ Offsets below are virtual addresses in that build.
 ## Commands
 
 ```powershell
-python tools\verify-sites.py                  # 147/147 sites ok on the installed build
+python tools\verify-sites.py                  # 169/169 sites ok on the installed build
 python tools\verify-sites.py --search         # locate the same sites by signature
 python tools\verify-sites.py --json           # machine-readable, for scripts
 
