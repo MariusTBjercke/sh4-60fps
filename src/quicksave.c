@@ -99,6 +99,49 @@ static const struct {
 typedef void(__cdecl *SlotFreeFn)(void *slot);
 
 static int g_menu;        /* [dev] quicksave_menu, after the code check */
+
+/* [dev] quickload + [keys] quickload. The key opens the same save screen with
+ * g_ql_mode set; the site dev-quickload-confirm sends the list's confirm call
+ * (CALL 0x56F940 at 0x571316) to quickload_confirm_thunk, which records the
+ * chosen slot and closes the screen instead of saving. Shift + key takes the
+ * card directory's latest slot (+0x04, set by the slot writer 0x4FC300).
+ * The load then follows the game's own path (way A,
+ * docs/architecture/TICK-HUNT.md, "Quick load"): the main loop's quit fade
+ * (0x0107BF60 = 1, as the pause menu's quit does at 0x4F91F5) tears the world
+ * down into the title (state 3); when the title menu 0x52A760 waits for a
+ * choice (stack [3, 2, 3]) the DLL writes what its case 3 writes for item 2,
+ * "Load" (next state 4); when the load screen 0x571B40 shows its list (stack
+ * [4, 2, 7]) the DLL sets the list cursor 0x013D1A0C and the screen's state to
+ * 100, which is what confirming a slot does (then read 0x56F220, restore
+ * 0x56F540, state 6). */
+#define VA_STATE_STACK 0x01236D4Cu   /* int[15]; 0x555C50 writes [depth] */
+#define VA_LOOP_FADE 0x0107BF60u     /* main loop fade: 1 starts the quit to the title */
+#define VA_QUIT_SOUND 0x0062FFE0u    /* set with it by the pause menu's quit (read by 0x4F8B40) */
+#define VA_FPS 0x005D5248u
+#define VA_TITLE_ITEM 0x00655284u    /* title menu: chosen item */
+#define VA_TITLE_NEXT 0x00655280u    /* title menu: next game state (returned by 0x52A760) */
+#define VA_TITLE_FLAG 0x01093ADCu    /* set to 2 on a choice */
+#define VA_TITLE_TIMER 0x010928A4u   /* fps x 60 on a choice */
+#define VA_TITLE_STEP 0x010928A0u    /* float 128 / fps on a choice (fade-out step) */
+#define TITLE_ITEM_LOAD 2            /* table 0x65513C + 2 x 0x10 = 4 (the load screen) */
+#define GAME_STATE_LOAD 4
+#define VA_LOAD_CURSOR 0x013D1A0Cu   /* load list cursor (0x571B40 state 100, 0x56F220) */
+#define LOAD_LIST_STATE 7
+#define LOAD_CONFIRM_STATE 100
+#define SAVE_SCREEN_CLOSE 8          /* 0x571130 state 8: free, done flag 0x013D1A3C */
+#define FN_SAVE_CONFIRM 0x0056F940u
+#define FN_SOUND 0x0056CC40u         /* (id) */
+#define SOUND_BUZZER 0x9C44u         /* what 0x571130 plays for an unusable slot */
+#define QL_TIMEOUT_MS 60000u
+
+typedef void(__cdecl *SoundFn)(int id);
+
+static int g_ql;                  /* [dev] quickload, after the code check */
+static volatile int g_ql_mode;    /* 1 while the save screen is open as a load list */
+static int g_ql_slot = -1;        /* 0-based slot to load */
+static int g_ql_stage;            /* 0 idle, 1 quit fade, 2 title, 3 load list */
+static DWORD g_ql_since;
+static int g_ql_was_down;
 static int g_menu_open;   /* 1 from the key until the callback reports done */
 static DWORD g_menu_since;
 
@@ -265,7 +308,19 @@ void quicksave_configure(int slot_1based, int label, int menu, const wchar_t *dl
 
 int quicksave_enabled(void)
 {
-    return (g_slot != 0 || g_menu) && sh4_hotkey(SH4_KEY_QUICKSAVE) != 0;
+    return ((g_slot != 0 || g_menu) && sh4_hotkey(SH4_KEY_QUICKSAVE) != 0) ||
+           (g_ql && sh4_hotkey(SH4_KEY_QUICKLOAD) != 0);
+}
+
+void quickload_configure(int enabled)
+{
+    g_ql = (enabled && sh4_hotkey(SH4_KEY_QUICKLOAD) != 0 && menu_code_ok()) ? 1 : 0;
+    if (g_ql) {
+        log_line(0, "quickload: key 0x%02X opens the save screen as a load list; Shift + key loads "
+                    "the latest save (dev; free play only)", sh4_hotkey(SH4_KEY_QUICKLOAD));
+    } else if (enabled) {
+        log_warn("quickload: [dev] quickload = 1 needs [keys] quickload; off");
+    }
 }
 
 static int32_t rd(uint32_t va)
@@ -297,7 +352,7 @@ static const char *blocked_reason(void)
 }
 
 /* Between two ticks: what the notebook's start event and its handler's state 0 do. */
-static void menu_open(void)
+static int menu_open(void)
 {
     const char *why = blocked_reason();
     int opened = 0;
@@ -310,7 +365,7 @@ static void menu_open(void)
         _snprintf_s(text, sizeof(text), _TRUNCATE, "Save screen refused: %s", why);
         osd_show_quicksave(text, 1);
         MessageBeep(MB_ICONHAND);
-        return;
+        return 0;
     }
     __try {
         ((VoidFn)(uintptr_t)FN_NOTEBOOK_SETUP)();
@@ -323,7 +378,7 @@ static void menu_open(void)
         log_warn("quicksave: opening the save screen faulted");
         osd_show_quicksave("Save screen failed: the game faulted", 1);
         MessageBeep(MB_ICONHAND);
-        return;
+        return 0;
     }
     if (!opened) {
         /* Undo the setup: free the helper entity, pause flag back. */
@@ -340,12 +395,17 @@ static void menu_open(void)
                  rd(VA_MENU_REQ));
         osd_show_quicksave("Save screen refused by the game", 1);
         MessageBeep(MB_ICONHAND);
-        return;
+        return 0;
     }
     g_menu_open = 1;
     g_menu_since = GetTickCount();
-    log_line(0, "quicksave: save screen opened (world %d scene %d)", rd(VA_WORLD), rd(VA_SCENE));
+    log_line(0, "quicksave: save screen opened%s (world %d scene %d)", g_ql_mode ? " as a load list" : "",
+             rd(VA_WORLD), rd(VA_SCENE));
+    return 1;
 }
+
+static void quickload_start(int slot);
+static int game_has_focus(void);
 
 /* Every frame while it is open: the handler's state 1. */
 static void menu_poll(void)
@@ -357,6 +417,14 @@ static void menu_poll(void)
         g_menu_open = 0;
         log_line(0, "quicksave: save screen closed after %lu ms (world %d scene %d)",
                  (unsigned long)age, rd(VA_WORLD), rd(VA_SCENE));
+        if (g_ql_mode) {
+            g_ql_mode = 0;
+            if (g_ql_slot >= 0) {
+                quickload_start(g_ql_slot);
+            } else {
+                log_line(0, "quickload: cancelled");
+            }
+        }
         return;
     }
     /* The menu went away without the callback finishing (state change, load):
@@ -364,7 +432,176 @@ static void menu_poll(void)
     if (age > 3000 && rd(VA_MENU) == 0 && rd(VA_MENU_REQ) == 0) {
         ((VoidFn)(uintptr_t)FN_PAUSE_ON)();
         g_menu_open = 0;
+        g_ql_mode = 0;
         log_warn("quicksave: the save screen ended without its done flag; pause flag restored");
+    }
+}
+
+/* ---- quick load ---- */
+
+static int32_t *stack_at(int i)
+{
+    return (int32_t *)(uintptr_t)(VA_STATE_STACK + 4u * (uint32_t)i);
+}
+
+static int slot_used(int slot)
+{
+    const volatile int16_t *header;
+    if (slot < 0 || slot >= SAVE_SLOTS) {
+        return 0;
+    }
+    header = (const volatile int16_t *)(uintptr_t)(VA_CARD_DIR + 0x20u + (uint32_t)slot * 0x30u);
+    return *header == SLOT_HEADER_USED;
+}
+
+/* Called by the thunk with the save screen entity (ESI) and its cursor. */
+static int __cdecl quickload_pick(uint8_t *entity, int slot)
+{
+    if (!slot_used(slot)) {
+        ((SoundFn)(uintptr_t)FN_SOUND)(SOUND_BUZZER);
+        log_line(0, "quickload: slot %d is empty", slot + 1);
+        return 0;
+    }
+    g_ql_slot = slot;
+    *(volatile uint16_t *)(entity + 0x410) = SAVE_SCREEN_CLOSE;
+    log_line(0, "quickload: slot %d picked", slot + 1);
+    return 0;
+}
+
+/* Replaces CALL 0x56F940 at 0x571316 (cdecl, 2 args, the caller pops them):
+ * [esp] = return, [esp+4] = cursor, [esp+8] = 0x013D1A64; ESI = entity. */
+__declspec(naked) void quickload_confirm_thunk(void)
+{
+    __asm {
+        mov eax, g_ql_mode
+        test eax, eax
+        jnz pick
+        mov eax, 0x0056F940 /* FN_SAVE_CONFIRM */
+        jmp eax
+    pick:
+        push dword ptr [esp + 4]
+        push esi
+        call quickload_pick
+        add esp, 8
+        ret
+    }
+}
+
+static void quickload_start(int slot)
+{
+    char text[64];
+    if (rd(VA_LOOP_FADE) != 0) {
+        log_warn("quickload: the main loop fade is busy (%d); not loading", rd(VA_LOOP_FADE));
+        osd_show_quicksave("Quick load refused: a fade is running", 1);
+        g_ql_slot = -1;
+        return;
+    }
+    g_ql_slot = slot;
+    *(volatile int32_t *)(uintptr_t)VA_QUIT_SOUND = 1;
+    *(volatile int32_t *)(uintptr_t)VA_LOOP_FADE = 1;
+    g_ql_stage = 1;
+    g_ql_since = GetTickCount();
+    log_line(0, "quickload: loading slot %d: quit to the title (world %d scene %d)", slot + 1,
+             rd(VA_WORLD), rd(VA_SCENE));
+    _snprintf_s(text, sizeof(text), _TRUNCATE, "Loading slot %d", slot + 1);
+    osd_show_quicksave(text, 0);
+}
+
+static void quickload_abort(const char *why)
+{
+    log_warn("quickload: stopped (%s; stack %d %d %d)", why, *stack_at(0), *stack_at(1), *stack_at(2));
+    osd_show_quicksave("Quick load stopped; load from the title", 1);
+    g_ql_stage = 0;
+    g_ql_slot = -1;
+}
+
+/* Every frame: drive the title and the load screen once a load is under way. */
+static void quickload_frame(void)
+{
+    if (g_ql_stage == 0) {
+        return;
+    }
+    if (GetTickCount() - g_ql_since > QL_TIMEOUT_MS) {
+        quickload_abort("timeout");
+        return;
+    }
+    __try {
+        switch (g_ql_stage) {
+        case 1: /* quit fade, then the title */
+            if (*stack_at(0) == 3) {
+                g_ql_stage = 2;
+                log_line(0, "quickload: at the title");
+            }
+            break;
+        case 2: /* the title menu waits for a choice: choose Load */
+            if (*stack_at(0) != 3) {
+                quickload_abort("left the title");
+            } else if (*stack_at(1) == 2 && *stack_at(2) == 3) {
+                int fps = rd(VA_FPS) > 0 ? rd(VA_FPS) : 30;
+                *(volatile int32_t *)(uintptr_t)VA_TITLE_ITEM = TITLE_ITEM_LOAD;
+                *(volatile int32_t *)(uintptr_t)VA_TITLE_FLAG = 2;
+                *(volatile int32_t *)(uintptr_t)VA_TITLE_TIMER = fps * 60;
+                *(volatile float *)(uintptr_t)VA_TITLE_STEP = 128.0f / (float)fps;
+                *(volatile int32_t *)(uintptr_t)VA_TITLE_NEXT = GAME_STATE_LOAD;
+                *stack_at(2) = 4;
+                g_ql_stage = 3;
+                log_line(0, "quickload: title menu -> Load");
+            }
+            break;
+        case 3: /* the load list is up: confirm the slot */
+            if (*stack_at(0) == GAME_STATE_LOAD && *stack_at(1) == 2 && *stack_at(2) == LOAD_LIST_STATE) {
+                if (!slot_used(g_ql_slot)) {
+                    quickload_abort("the slot is empty in the load list");
+                    break;
+                }
+                *(volatile int32_t *)(uintptr_t)VA_LOAD_CURSOR = g_ql_slot;
+                *stack_at(2) = LOAD_CONFIRM_STATE;
+                log_line(0, "quickload: load list -> slot %d", g_ql_slot + 1);
+                g_ql_stage = 0;
+                g_ql_slot = -1;
+            } else if (*stack_at(0) == 6) {
+                quickload_abort("back in game");
+            }
+            break;
+        }
+    } __except (1) {
+        quickload_abort("fault");
+    }
+}
+
+static void quickload_key(void)
+{
+    int down = sh4_hotkey_down(SH4_KEY_QUICKLOAD);
+    const char *why;
+    if (!down || g_ql_was_down || !game_has_focus()) {
+        g_ql_was_down = down;
+        return;
+    }
+    g_ql_was_down = down;
+    if (g_ql_stage != 0) {
+        return;
+    }
+    if (GetAsyncKeyState(VK_SHIFT) & 0x8000) {
+        int slot = rd(VA_CARD_DIR + 4u);
+        why = blocked_reason();
+        if (why == NULL && !slot_used(slot)) {
+            why = "no latest save in the card directory";
+        }
+        if (why != NULL) {
+            char text[64];
+            log_line(0, "quickload: not now (%s)", why);
+            _snprintf_s(text, sizeof(text), _TRUNCATE, "Quick load refused: %s", why);
+            osd_show_quicksave(text, 1);
+            MessageBeep(MB_ICONHAND);
+            return;
+        }
+        quickload_start(slot);
+        return;
+    }
+    g_ql_slot = -1;
+    g_ql_mode = 1;
+    if (!menu_open()) {
+        g_ql_mode = 0;
     }
 }
 
@@ -382,11 +619,17 @@ void quicksave_on_frame(void)
     int calls = 0;
     int lent;
     char text[64];
-    if (sh4_hotkey(SH4_KEY_QUICKSAVE) == 0) {
-        return;
-    }
     if (g_menu_open) {
         menu_poll();
+    }
+    if (g_ql) {
+        quickload_frame();
+        if (sh4_hotkey(SH4_KEY_QUICKLOAD) != 0) {
+            quickload_key();
+        }
+    }
+    if (sh4_hotkey(SH4_KEY_QUICKSAVE) == 0) {
+        return;
     }
     down = sh4_hotkey_down(SH4_KEY_QUICKSAVE);
     if (!down || g_was_down || !game_has_focus()) {

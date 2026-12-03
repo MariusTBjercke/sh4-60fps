@@ -7,6 +7,10 @@
  * [dev] quicksave_label; menu = [dev] quicksave_menu (the key opens the save
  * screen; Shift + key writes the slot); dll_dir holds sh4_60fps_quicksave.txt. */
 void quicksave_configure(int slot_1based, int label, int menu, const wchar_t *dll_dir);
+/* [dev] quickload with [keys] quickload: a load list in free play. */
+void quickload_configure(int enabled);
+/* Target of the dev-quickload-confirm site (data/sites.json). */
+void quickload_confirm_thunk(void);
 /* Target of the dev-quicksave-label site (data/sites.json). */
 void quicksave_label_thunk(void);
 int quicksave_enabled(void);

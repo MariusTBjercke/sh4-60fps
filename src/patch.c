@@ -1251,6 +1251,11 @@ void patch_bind_operands(Sh4Site *sites, int count, int rate)
             imm = (uint32_t)((uintptr_t)&quicksave_label_thunk - next);
             break;
         }
+        case SH4_OPERAND_QUICKLOAD_CONFIRM_CALL: {
+            uintptr_t next = image_base() + site->rva + 4u;
+            imm = (uint32_t)((uintptr_t)&quickload_confirm_thunk - next);
+            break;
+        }
         case SH4_OPERAND_SCENE_SLERP_CALL: {
             uintptr_t next = image_base() + site->rva + 4u;
             imm = (uint32_t)((uintptr_t)&scene_slerp - next);
@@ -1413,6 +1418,8 @@ static const char *knob_name(int knob)
         return "candle";
     case SH4_KNOB_DEV_QUICKSAVE_LABEL:
         return "dev_quicksave_label";
+    case SH4_KNOB_DEV_QUICKLOAD:
+        return "dev_quickload";
     case SH4_KNOB_TICK_FLAME:
         return "tick_flame";
     case SH4_KNOB_TICK_GHOST_ATTACK:

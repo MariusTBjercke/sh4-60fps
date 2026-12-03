@@ -8,6 +8,10 @@
   `docs/validation/11-quicksave-menu-2026-12-03.md`): the `[keys] quicksave` key opens the
   game's own save screen, the one the red notebook opens, anywhere in free play, so any slot can
   be chosen; Shift + the key still writes `quicksave_slot` directly.
+- Developer `[dev] quickload` with `[keys] quickload` (off in the shipped ini; new site
+  `dev-quickload-confirm`; `docs/validation/11-quickload-2026-12-03.md`): the key opens the
+  save screen as a load list in free play (Esc goes back to the game); a chosen slot is loaded
+  through the title without further input. Shift + the key loads the slot saved last.
 
 ### Fixed
 

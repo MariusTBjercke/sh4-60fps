@@ -199,6 +199,7 @@ skip_intro     = 0   ; 1 = dev: boot to the title menu (0x42CCF1) and no attract
 quicksave_slot = 0   ; 1..30: the save slot [keys] quicksave writes (overwrites it); 0 = off
 quicksave_label = 0  ; 1 = dev: that slot's row in the save/load list reads "Quick save HH:MM" (site dev-quicksave-label; see "Quick save")
 quicksave_menu = 0   ; 1 = dev: the quick save key opens the game's save screen anywhere; Shift + key writes quicksave_slot (see "Quick save")
+quickload = 0        ; 1 = dev: [keys] quickload opens the save screen as a load list; Shift + key loads the latest save (site dev-quickload-confirm; see "Quick save")
 
 [debug]
 watch1         = 0   ; hex address: F6 arms a hardware write watch on the main thread and logs the writers (observe only)
@@ -336,6 +337,20 @@ frame hook clears the fade `0x00FD1570` and calls `0x4141B0`. Refused like the q
 outside free play, and also while `0x0107BF50` (menus allowed) is 0. The entry bytes of the
 seven functions it calls are checked at start-up; a mismatch turns it off with a log line.
 Findings: `docs/architecture/TICK-HUNT.md`, phase 6.
+
+With `[dev] quickload = 1` and `[keys] quickload` (after 0.5.2) the key opens the same save
+screen as a load list: the site `dev-quickload-confirm` sends the list's confirm call
+(`CALL 0x56F940` at `0x571316`, made only when confirm is pressed in state 7 of `0x571130`) to
+`quickload_confirm_thunk`, which records the slot when its header is used (else the game's
+buzzer `0x9C44`), sets the screen to state 8 (close) and saves nothing; Esc leaves the game as it
+was. Shift + the key takes the card directory's latest slot (`0x0107C1A4`, set by `0x4FC300`).
+The load follows the game's own path: the main loop's quit fade (`0x0107BF60 = 1`,
+`0x0062FFE0 = 1`, as the pause menu's quit) into the title; when the title menu `0x52A760` waits
+(stack `[3, 2, 3]`) the DLL writes what its case 3 writes for item 2, "Load" (`0x00655284 = 2`,
+`0x00655280 = 4`, `0x01093ADC = 2`, timer and fade step) and sets the state to 4; when the load
+screen `0x571B40` shows its list (`[4, 2, 7]`) it sets the cursor `0x013D1A0C` and the state to
+100, as confirming a slot does. A stage that does not arrive within 60 s stops the quick load
+with a log line.
 
 **On-screen message (0.4.0, `src/osd.c`).** With `[osd] rate = 1` the rate key shows a
 short line in the top-right corner for 2 s (the last 0.4 s fades out): the new rate ("60 Hz",

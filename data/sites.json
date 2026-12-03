@@ -2497,6 +2497,25 @@
       "note": "The slot list 0x56FF20 draws each used row's place name with 0x50B580(0, [ESI+0x30] + 0x12D, 0x42, y); ESI = card directory + slot * 0x30, EBP = slot. The thunk draws its own ASCII text with the list's string drawer (0x556730 + 0x559E70, as the row number) only for the quick save slot when the row's play time matches the one recorded by the quick save key; any other row is forwarded to 0x50B580 unchanged. Nothing is written to the save file. Dev only."
     },
     {
+      "id": "dev-quickload-confirm",
+      "title": "Dev: the save screen's slot confirm call at 0x571316 (CALL 0x56F940, state 7 of 0x571130) -> a DLL thunk that, while the quick load key has the screen open, picks the slot to load instead of saving",
+      "section": ".text",
+      "rva": "0x171317",
+      "va": "0x571317",
+      "file_offset": "0x170517",
+      "width": 4,
+      "original": "25 E6 FF FF",
+      "patched": "00 00 00 00",
+      "dll_operand": "quickload_confirm_call",
+      "kind": "call",
+      "knob": "dev_quickload",
+      "signature": "8B 15 04 1A 3D 01 68 64 1A 3D 01 52 E8 ?? ?? ?? ?? 83 C4 08 83 E8 02",
+      "signature_offset": 13,
+      "confidence": "candidate",
+      "evidence": "docs/architecture/TICK-HUNT.md (quick load)",
+      "note": "The save screen entity 0x571130 (ESI) calls 0x56F940(cursor 0x013D1A04, 0x013D1A64) only when the confirm input is pressed in its list state 7; results 2/3/4 start a save. Outside a quick load the thunk jumps to 0x56F940 with the stack untouched. During a quick load it records the slot when its header is used, sets the entity to state 8 (close) and returns 0, so nothing is saved. Dev only."
+    },
+    {
       "id": "tick-flame-candle-call",
       "title": "Placed Holy Candle flame/glow frame: CALL 0x545A50 at 0x53FCEB (draw 0x53FAC0) to a DLL wrapper that advances the frame 30/rate times per tick",
       "section": ".text",

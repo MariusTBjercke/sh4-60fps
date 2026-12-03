@@ -35,6 +35,7 @@ typedef struct KnobState {
     int interp;       /* item 07 60/30 split */
     int skip_intro;   /* dev: boot straight to the title menu */
     int quicksave_label; /* dev: the quick save slot's row in the save/load list reads Quick save HH:MM */
+    int quickload;       /* dev: the save screen's confirm call can pick a slot to load */
     int dialogue;     /* actor dialogue block waits scaled to the tick rate */
     int eye;          /* first-person HUD icon pulse scaled to the tick rate */
     int hp_bar;       /* HP bar blink scaled to the tick rate */
@@ -93,6 +94,8 @@ static int site_enabled(const Sh4Site *site, const KnobState *knobs)
         return knobs->skip_intro;
     case SH4_KNOB_DEV_QUICKSAVE_LABEL:
         return knobs->quicksave_label;
+    case SH4_KNOB_DEV_QUICKLOAD:
+        return knobs->quickload;
     case SH4_KNOB_TICK_DIALOGUE:
         return knobs->dialogue;
     case SH4_KNOB_TICK_EYE:
@@ -187,6 +190,7 @@ static void resolve_knobs(const Sh4Config *config, KnobState *knobs, int *effect
     /* Dev only: the slot list label of the quick save slot, independent of the tick. */
     knobs->quicksave_label =
         (config->dev_quicksave_label && config->dev_quicksave_slot >= 1) ? 1 : 0;
+    knobs->quickload = config->dev_quickload ? 1 : 0;
 
     /* Backwards compatibility: match_dt=1 meant fps global 60 plus both 1/30
      * constants at 1/60. Keep exactly that behaviour under the old key. */
@@ -471,6 +475,7 @@ static void on_process_attach(HINSTANCE instance)
     trace_start(config.debug_trace);
     report_start(dir);
     quicksave_configure(config.dev_quicksave_slot, config.dev_quicksave_label, config.dev_quicksave_menu, dir);
+    quickload_configure(config.dev_quickload);
     if (config.debug_entities) {
         entity_probe_start();
     }

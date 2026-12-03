@@ -164,6 +164,7 @@ void ini_defaults(Sh4Config *config)
     config->dev_quicksave_slot = 0;
     config->dev_quicksave_label = 0;
     config->dev_quicksave_menu = 0;
+    config->dev_quickload = 0;
     config->interp_camera = 0;
     config->interp_actors = 0;
     config->interp_replay = 0;
@@ -188,6 +189,7 @@ void ini_defaults(Sh4Config *config)
     config->keys[SH4_KEY_MARK] = 0;
     config->keys[SH4_KEY_REPORT] = 0;
     config->keys[SH4_KEY_QUICKSAVE] = 0;
+    config->keys[SH4_KEY_QUICKLOAD] = 0;
 }
 
 static void apply_key(Sh4Config *config, const char *section, const char *key,
@@ -426,7 +428,7 @@ static void apply_key(Sh4Config *config, const char *section, const char *key,
     } else if (_stricmp(section, "keys") == 0) {
         static const char *const names[SH4_KEY_COUNT] = {"rate_toggle", "watch", "redraw_cycle",
                                                          "blend_cycle", "mark", "report",
-                                                         "quicksave"};
+                                                         "quicksave", "quickload"};
         int i;
         for (i = 0; i < SH4_KEY_COUNT; ++i) {
             if (_stricmp(key, names[i]) == 0) {
@@ -444,6 +446,10 @@ static void apply_key(Sh4Config *config, const char *section, const char *key,
         }
         if (_stricmp(key, "quicksave_label") == 0) {
             set_int(&config->dev_quicksave_label, value, 0, 1, section, key, line);
+            return;
+        }
+        if (_stricmp(key, "quickload") == 0) {
+            set_int(&config->dev_quickload, value, 0, 1, section, key, line);
             return;
         }
         if (_stricmp(key, "quicksave_menu") == 0) {
