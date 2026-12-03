@@ -17,6 +17,11 @@
 
 ### Fixed
 
+- `[fixes] load_memory` (on in the shipped ini; new sites `fix-load-node-pool`, `fix-load-link-pool`;
+  `docs/validation/11-load-memory-2026-12-03.md`): a memory leak of the original game. Every quit to
+  the title and every loaded save allocated the model pools again without freeing the old ones,
+  333 KB of the game's 64 MB heap per load, so a very long session with many loads could run out.
+  The old pools are now used again, and the heap stays the same size from load to load.
 - The developer quick save wrote through a stale work buffer pointer (`0x0107CD68`) after a save had
   been loaded: the game's load screen leaves it pointing into heap memory that the loaded world
   takes again, and the writer fills 23 KB there. It now always uses a buffer of its own.

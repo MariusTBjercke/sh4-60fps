@@ -139,6 +139,7 @@ match_dt       = 0   ; legacy alias: 1 = fps_global 60 + legacy_130 1
 [fixes]
 window_look    = 0   ; 1 = window-view crash fix at 0x54FCB1, safe at 30 and 60
 candle         = 0   ; 1 = Holy Candle crash fix: CALL 0x417F50 at 0x540245 (place-candle action 0x540110) goes to a DLL wrapper that reports no clip frame once the hand candle 0x010A40B0 is gone, so the frame-28 match places it once; safe at 30 and 60
+load_memory    = 0   ; 1 = stock leak: the two CALL 0x552000 in the end of a game 0x414A00 (at 0x414A1D and 0x414A36) go to a DLL wrapper that hands out the model pools retired one call earlier instead of allocating new ones (333 KB per quit and load); independent of the tick rate
 
 [tick]
 fade           = 0   ; 1 = halve the loop fade step at 60 Hz (0x41514A)
@@ -374,7 +375,7 @@ of its textures are needed. State `[6, 2, 1, 0]` (`0x4FA4B0`) then applies the s
 (`0x013D1970 = 0`), a failed read or a code mismatch at start-up falls back to the way through
 the title. The log has the game heap's use (`0x011B6000`/`04`/`08`) after the quit and in play:
 each `0x414A00` allocates the model pools again, which the game itself does not give back
-(333 KB per load, by either way).
+(333 KB per load, by either way; `[fixes] load_memory` stops it).
 
 **On-screen message (0.4.0, `src/osd.c`).** With `[osd] rate = 1` the rate key shows a
 short line in the top-right corner for 2 s (the last 0.4 s fades out): the new rate ("60 Hz",

@@ -29,6 +29,7 @@ typedef struct Sh4Config {
     int anim_fps;       /* 30 or 60: the animation clip timebase (0x417DF0) */
     int window_look;    /* 1 = window-view crash fix (0x54FCB1) */
     int candle;         /* 1 = Holy Candle crash fix: the place-candle action matches its clip frame once (0x540245) */
+    int load_memory;    /* 1 = the end of a game (0x414A00) reuses its model pools instead of allocating new ones each time (stock leak, 333 KB per load) */
     int tick_fade;      /* 1 = halve the loop fade step at 60 Hz (0x41514A) */
     int tick_gates;     /* 1 = double the frame-gate masks at 60 Hz */
     int tick_step_ramp; /* 1 = halve the per-tick decrement of the player clip slow-down at 60 Hz */

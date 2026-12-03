@@ -57,6 +57,7 @@ typedef struct KnobState {
     int slug;         /* the slugs pause and move their tail as at 30 Hz */
     int voice_sync;   /* subtitles synced to a voice follow its real play position */
     int candle;       /* the place-candle action places it once (0x540110) */
+    int load_memory;  /* the end of a game reuses its model pools (0x414A00) */
     int scene_speed;  /* the cutscene motion player steps 30 / the current rate frames per tick */
     int scene_jump;   /* the scene motion stream does not blend across a jump between two 30 Hz frames */
     int mouse;        /* mouse counts per tick scaled to the tick rate */
@@ -142,6 +143,8 @@ static int site_enabled(const Sh4Site *site, const KnobState *knobs)
         return knobs->voice_sync;
     case SH4_KNOB_CANDLE:
         return knobs->candle;
+    case SH4_KNOB_LOAD_MEMORY:
+        return knobs->load_memory;
     case SH4_KNOB_TICK_MOUSE:
         return knobs->mouse;
     case SH4_KNOB_INPUT_MOUSE_LOOK:
@@ -181,6 +184,8 @@ static void resolve_knobs(const Sh4Config *config, KnobState *knobs, int *effect
     knobs->window = config->window_look ? 1 : 0;
     /* So is the Holy Candle fix: it only stops a second match of the same clip frame. */
     knobs->candle = config->candle ? 1 : 0;
+    /* A stock leak, no relation to the tick. */
+    knobs->load_memory = config->load_memory ? 1 : 0;
     /* Dev only: the boot path and the title idle timer, independent of the tick. */
     knobs->skip_intro = config->dev_skip_intro ? 1 : 0;
     if (knobs->skip_intro) {
@@ -458,8 +463,8 @@ static void on_process_attach(HINSTANCE instance)
     if (knobs.present || knobs.fps_global) {
         clock_probe_start(effective_fps);
     }
-    log_line(0, "ini: fixes.candle=%d debug.crash_log=%d osd.rate=%d osd.quicksave=%d",
-             config.candle, config.debug_crash_log, config.osd_rate, config.osd_quicksave);
+    log_line(0, "ini: fixes.candle=%d fixes.load_memory=%d debug.crash_log=%d osd.rate=%d osd.quicksave=%d",
+             config.candle, config.load_memory, config.debug_crash_log, config.osd_rate, config.osd_quicksave);
     osd_configure(config.osd_rate, config.osd_quicksave);
     if (knobs.present && knobs.fps_global && summary.verify_failed == 0 && summary.blocked == 0 &&
         summary.write_failed == 0) {

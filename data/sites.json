@@ -3006,6 +3006,44 @@
       "confidence": "verified",
       "evidence": "docs/validation/11-slug-2026-12-03.md",
       "note": "Slug crawl 0x4896B0 turns the body every tick by the angle in work+0x88 (the turn spring stepped by 0x4216D0): 0x421B30(out, axis, [+0x88]) builds the rotation, 0x421A30 composes it and 0x45DB60 sets it. [tick] spring keeps +0x88 at its 30 Hz size, so at 60 Hz the body turned twice as far per second. The wrapper passes angle x 30/rate. The 5-degree test on +0x88 at 0x4896EE is left stock."
+    },
+    {
+      "id": "fix-load-node-pool",
+      "title": "End of a game 0x414A00: CALL 0x552000 at 0x414A1D (allocate the model node pool) to a DLL wrapper that reuses the retired pool",
+      "section": ".text",
+      "rva": "0x14A1E",
+      "va": "0x414A1E",
+      "file_offset": "0x13C1E",
+      "width": 4,
+      "original": "DE D5 13 00",
+      "patched": "00 00 00 00",
+      "dll_operand": "load_node_pool_call",
+      "kind": "call",
+      "knob": "load_memory",
+      "signature": "68 80 05 00 00 E8 ?? ?? ?? ?? 8B F0 56 E8 ?? ?? ?? ?? 56 50 E8",
+      "signature_offset": 14,
+      "confidence": "verified",
+      "evidence": "docs/validation/11-load-memory-2026-12-03.md",
+      "note": "0x414A00 runs when a game ends (quit to the title, 0x415169) and again when a save is loaded (0x572A01). It frees the world's heap (0x42CCB0, 0x4F54C0), clears the entity slots (0x553820) and then allocates the model node pool (0x580 x 0x70) and the link pool (0xA0 x 0x50) a second time, above the ones it already has and never frees: 167 KB per call, 333 KB per quit and load, on the 64 MB heap 0x011B6000. Stock bug. The wrapper hands out the pool that was retired one call earlier instead of allocating, so two blocks of each exist from then on. 0x419840/0x419A30 clear the block they are given. The game itself resets the current pools in place on every scene change (0x4F0A50 -> 0x4198B0, 0x419AB0). Independent of the tick rate."
+    },
+    {
+      "id": "fix-load-link-pool",
+      "title": "End of a game 0x414A00: CALL 0x552000 at 0x414A36 (allocate the link pool) to a DLL wrapper that reuses the retired pool",
+      "section": ".text",
+      "rva": "0x14A37",
+      "va": "0x414A37",
+      "file_offset": "0x13C37",
+      "width": 4,
+      "original": "C5 D5 13 00",
+      "patched": "00 00 00 00",
+      "dll_operand": "load_link_pool_call",
+      "kind": "call",
+      "knob": "load_memory",
+      "signature": "68 A0 00 00 00 E8 ?? ?? ?? ?? 8B F0 56 E8 ?? ?? ?? ?? 56 50 E8",
+      "signature_offset": 14,
+      "confidence": "verified",
+      "evidence": "docs/validation/11-load-memory-2026-12-03.md",
+      "note": "See fix-load-node-pool: the second, smaller pool (0xA0 x 0x50) of the same function."
     }
   ]
 }

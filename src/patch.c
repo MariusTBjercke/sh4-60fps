@@ -149,6 +149,53 @@ static int __cdecl candle_place_frame(void *clip)
     return ((Sh4ClipFrameFn)(uintptr_t)0x00417F50u)(clip);
 }
 
+/* [fixes] load_memory: the end of a game (0x414A00: quit to the title, and
+ * again as a save is loaded) frees the world's heap and then allocates the
+ * model node pool (0x580 nodes of 0x70 bytes) and the link pool (0xA0 x 0x50)
+ * once more, above the ones it has and never frees: 333 KB per quit and load.
+ * Replaces its two CALL 0x552000 (allocate). The pool in use is retired and
+ * handed out again on the next call, so there are two blocks of each and no
+ * more. Two and not one: during the teardown a pointer into the last world's
+ * pool still points at a block nobody uses, as in the stock game. The blocks
+ * stay below every heap mark the game frees back to, because each was taken
+ * while no mark was set. The callers' 0x419840/0x419A30 clear the block. */
+#define VA_HEAP_BASE 0x011B6000u
+#define VA_HEAP_TOP 0x011B6004u
+typedef void *(__cdecl *Sh4HeapAllocFn)(uint32_t size);
+static void *pool_next(void **retired, uint32_t base_va, uint32_t count_va, uint32_t item, uint32_t size,
+                       const char *name)
+{
+    uint32_t current = *(volatile uint32_t *)(uintptr_t)base_va;
+    uint32_t count = *(volatile uint32_t *)(uintptr_t)count_va;
+    uint32_t bottom = *(volatile uint32_t *)(uintptr_t)VA_HEAP_BASE;
+    uint32_t top = *(volatile uint32_t *)(uintptr_t)VA_HEAP_TOP;
+    uint32_t spare = (uint32_t)(uintptr_t)*retired;
+    void *block;
+    if (spare != 0 && spare != current && spare >= bottom && spare < top && size <= top - spare) {
+        block = (void *)(uintptr_t)spare;
+    } else {
+        block = ((Sh4HeapAllocFn)(uintptr_t)0x00552000u)(size);
+    }
+    /* Keep the block being replaced only when it is one of these allocations. */
+    *retired = (current != 0 && count * item == size) ? (void *)(uintptr_t)current : NULL;
+    log_line(0, "load_memory: %s pool 0x%08X %s (was 0x%08X), game heap %u KB", name,
+             (unsigned)(uintptr_t)block, (uintptr_t)block == spare && spare != 0 ? "reused" : "allocated",
+             (unsigned)current, (*(volatile uint32_t *)(uintptr_t)VA_HEAP_TOP - bottom) / 1024u);
+    return block;
+}
+
+static void *__cdecl load_node_pool(uint32_t size)
+{
+    static void *retired;
+    return pool_next(&retired, 0x00ED73F0u, 0x00ED73ECu, 0x70u, size, "node");
+}
+
+static void *__cdecl load_link_pool(uint32_t size)
+{
+    static void *retired;
+    return pool_next(&retired, 0x00ED7400u, 0x00ED73F8u, 0x50u, size, "link");
+}
+
 /* [tick] flame: the flame and glow frames of the placed Holy Candle (draw
  * 0x53FAC0, index at draw+0xF4) and of the scene flames 0x013D6E60 (step
  * 0x5461D0: glow +0x10, flame +0x14) advance once per tick. A tick is held
@@ -1163,6 +1210,16 @@ void patch_bind_operands(Sh4Site *sites, int count, int rate)
             imm = (uint32_t)((uintptr_t)&candle_place_frame - next);
             break;
         }
+        case SH4_OPERAND_LOAD_NODE_POOL_CALL: {
+            uintptr_t next = image_base() + site->rva + 4u;
+            imm = (uint32_t)((uintptr_t)&load_node_pool - next);
+            break;
+        }
+        case SH4_OPERAND_LOAD_LINK_POOL_CALL: {
+            uintptr_t next = image_base() + site->rva + 4u;
+            imm = (uint32_t)((uintptr_t)&load_link_pool - next);
+            break;
+        }
         case SH4_OPERAND_FLAME_CANDLE_CALL: {
             uintptr_t next = image_base() + site->rva + 4u;
             imm = (uint32_t)((uintptr_t)&flame_candle_next - next);
@@ -1416,6 +1473,8 @@ static const char *knob_name(int knob)
         return "tick_dog_attack";
     case SH4_KNOB_CANDLE:
         return "candle";
+    case SH4_KNOB_LOAD_MEMORY:
+        return "load_memory";
     case SH4_KNOB_DEV_QUICKSAVE_LABEL:
         return "dev_quicksave_label";
     case SH4_KNOB_DEV_QUICKLOAD:

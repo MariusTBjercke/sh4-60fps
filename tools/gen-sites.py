@@ -73,6 +73,7 @@ KNOBS = {
     "tick_spring": "SH4_KNOB_TICK_SPRING",
     "tick_slug": "SH4_KNOB_TICK_SLUG",
     "dev_quickload": "SH4_KNOB_DEV_QUICKLOAD",
+    "load_memory": "SH4_KNOB_LOAD_MEMORY",
 }
 KNOB_ENUM = (
     "typedef enum Sh4Knob {\n"
@@ -117,7 +118,8 @@ KNOB_ENUM = (
     "    SH4_KNOB_TICK_SPRING = 38,\n"
     "    SH4_KNOB_TICK_SLUG = 39,\n"
     "    SH4_KNOB_DEV_QUICKLOAD = 40,\n"
-    "    SH4_KNOB_COUNT = 41\n"
+    "    SH4_KNOB_LOAD_MEMORY = 41,\n"
+    "    SH4_KNOB_COUNT = 42\n"
     "} Sh4Knob;\n"
 )
 # A site with "dll_operand" gets its 4 patched bytes from the DLL at start-up,
@@ -175,6 +177,8 @@ OPERANDS = {
     "candle_frame_call": "SH4_OPERAND_CANDLE_FRAME_CALL",
     "quicksave_label_call": "SH4_OPERAND_QUICKSAVE_LABEL_CALL",
     "quickload_confirm_call": "SH4_OPERAND_QUICKLOAD_CONFIRM_CALL",
+    "load_node_pool_call": "SH4_OPERAND_LOAD_NODE_POOL_CALL",
+    "load_link_pool_call": "SH4_OPERAND_LOAD_LINK_POOL_CALL",
     "flame_candle_call": "SH4_OPERAND_FLAME_CANDLE_CALL",
     "flame_scene_call": "SH4_OPERAND_FLAME_SCENE_CALL",
     "ghost_roll_call": "SH4_OPERAND_GHOST_ROLL_CALL",

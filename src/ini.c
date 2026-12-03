@@ -120,6 +120,7 @@ void ini_defaults(Sh4Config *config)
     config->anim_fps = 30;
     config->window_look = 0;
     config->candle = 0;
+    config->load_memory = 0;
     config->tick_fade = 0;
     config->tick_gates = 0;
     config->tick_step_ramp = 0;
@@ -253,6 +254,10 @@ static void apply_key(Sh4Config *config, const char *section, const char *key,
     } else if (_stricmp(section, "fixes") == 0) {
         if (_stricmp(key, "candle") == 0) {
             set_int(&config->candle, value, 0, 1, section, key, line);
+            return;
+        }
+        if (_stricmp(key, "load_memory") == 0) {
+            set_int(&config->load_memory, value, 0, 1, section, key, line);
             return;
         }
         if (_stricmp(key, "window_look") == 0) {
