@@ -37,6 +37,7 @@ what the first one proved.
 | DLL design (injection, patch engine, ini) | `docs/architecture/DLL.md` |
 | Telemetry schema | `docs/architecture/TELEMETRY.md` |
 | Telemetry analysis | `tools/analyze-telemetry.py` |
+| Tick hunt: record a play session, report what runs per tick (60 vs 30, per second) | `tools/tickhunt/`, `docs/architecture/TICK-HUNT.md` |
 | In-game test protocol and checklist | `docs/testing/INGAME-PROTOCOL.md` |
 | Evidence from test runs | `docs/validation/` |
 | Plan, state and handoff (local only, git-ignored) | `docs/plans/`, `docs/local/` |
@@ -227,6 +228,8 @@ powershell -ExecutionPolicy Bypass -File tools\install.ps1
 powershell -ExecutionPolicy Bypass -File tools\uninstall.ps1
 python tools\capture-debug-output.py          # OutputDebugString sink for a game run
 python tools\analyze-telemetry.py             # CSV distributions and tick deltas
+python -I tools\tickhunt\record.py            # observe a play session (F11 = mark) -> local\hunt\<session>
+python -I tools\tickhunt\report.py local\hunt\<session>   # -> report.md with per-tick candidates
 powershell -ExecutionPolicy Bypass -File tools\package-release.ps1   # -> dist\sh4-60fps-<version>.zip
 ```
 

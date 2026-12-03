@@ -1,0 +1,14 @@
+{
+  "_comment": "Entity update callbacks already identified (docs/re/BINARY-MAP.md). Hex without 0x.",
+  "401000": "no-op callback (RET): parts moved by another entity, e.g. the slug bodies",
+  "492C00": "dog (worlds 2 and 6; [tick] dog_motion, dog_attack)",
+  "4B2C30": "world 2 ghost ([tick] ghost_attack)",
+  "49D0C0": "world 2 wall enemy ([tick] wall_attack)",
+  "4AD030": "world 4 peephole creature ([tick] spring)",
+  "48BD30": "world 6 slug ([tick] slug)",
+  "5461D0": "candle flame entity ([tick] flame)",
+  "534AE0": "player visual update ([tick] several)",
+  "54F990": "window-look controller ([fixes] window_look)",
+  "54F3B0": "apartment counter entity (fps-correct)",
+  "PLAYER": "player struct 0x010A0F20 (position, yaw, state words)"
+}
