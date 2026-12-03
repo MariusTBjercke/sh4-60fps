@@ -34,6 +34,7 @@ what the first one proved.
 | Installed DLL stack, the chain, and what must not be renamed | `docs/re/INSTALLED-STACK.md` |
 | Interpolation design (approach B) | `docs/architecture/INTERPOLATION.md` |
 | Strategy A (raise the tick) reconnaissance | `docs/re/TICK-RATE.md` |
+| Code that may still be per tick, read from the exe (Eileen, enemy rolls) | `docs/re/TICK-IDIOMS.md` |
 | DLL design (injection, patch engine, ini) | `docs/architecture/DLL.md` |
 | Telemetry schema | `docs/architecture/TELEMETRY.md` |
 | Telemetry analysis | `tools/analyze-telemetry.py` |
@@ -230,6 +231,7 @@ python tools\capture-debug-output.py          # OutputDebugString sink for a gam
 python tools\analyze-telemetry.py             # CSV distributions and tick deltas
 python -I tools\tickhunt\record.py            # observe a play session (F11 = mark) -> local\hunt\<session>
 python -I tools\tickhunt\report.py local\hunt\<session>   # -> report.md with per-tick candidates
+python -I tools\tickhunt\idioms.py           # static list of unpatched per-tick code -> local\idioms.json
 powershell -ExecutionPolicy Bypass -File tools\package-release.ps1   # -> dist\sh4-60fps-<version>.zip
 ```
 

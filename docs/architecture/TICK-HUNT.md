@@ -1,6 +1,6 @@
 # Tick hunt: finding per-tick behaviour from a normal play session
 
-Status: phases 1 and 2 built (2026-12-03); phases 3–6 planned.
+Status: phases 1, 2, 3 and 6 built (2026-12-03); phases 4 and 5 planned.
 
 ## Why
 
@@ -52,7 +52,7 @@ needs more time than continuous behaviour (speed, turning).
 |---|---|---|
 | 1 | Recorder: per-tick event stream of every entity slot and the player, per-offset field statistics per entity type and rate, mark key, ini snapshot | built |
 | 2 | Report: per entity type and scene, the per-second rates at 60 and 30 Hz (state switches, transitions, speed, turning) and the fields that change twice as fast; marks with what was alive; known fixes named | built, checked on the slug captures |
-| 3 | Static idiom index: every unpatched per-tick idiom in `.text` (`0x4215D0()` rolls, the spring `0x4216D0`, small `.rdata` steps added to fields, frame-counter masks, `1/30` reads), per function, minus the sites in `data/sites.json` | planned, own session after the first hunt sessions |
+| 3 | Static idiom index: every unpatched per-tick idiom in `.text` (`0x4215D0()` rolls, the spring `0x4216D0`, small `.rdata` steps added to fields, frame-counter masks, `1/30` reads), per function, minus the sites in `data/sites.json` | built (`tools/tickhunt/idioms.py`); findings in `docs/re/TICK-IDIOMS.md` |
 | 4 | Coverage: the recorder samples the main thread (opt-in) and maps it to functions; the report lists what ran per scene and what ran only around a mark, and joins it with phase 3 | planned, next |
 | 5 | DLL `[dev] auto_rate = <seconds>`: switches 60 ↔ 30 by itself outside scenes, through the F7 path, so the A/B needs no key presses | planned |
 | 6 | F5 opens the game's own save screen anywhere (pick any slot), with a DLL slot picker as the fallback | built (`[dev] quicksave_menu`), awaiting the owner's test |
@@ -67,6 +67,31 @@ needs more time than continuous behaviour (speed, turning).
 - Phase 4 narrows phase 3 down to what actually ran where the owner was, including code that is
   not an entity (effects, camera, scene scripts).
 - Phase 5 removes the only manual step from phases 1–2.
+
+### Phase 3: the static list
+
+```powershell
+python -I tools\tickhunt\idioms.py                        # scan -> local\idioms.json, counts per kind
+python -I tools\tickhunt\idioms.py --list 4b2c00-4b8800   # the hits of the functions in a range
+```
+
+It disassembles the exe with `dumpbin` (the Visual Studio in `config.local.toml`), so it needs neither
+the game nor Ghidra. Each function is run once with symbolic registers and a symbolic x87 stack. It
+records a float or integer in memory that is stored back as a function of itself, a random number
+that is compared (`roll`) or used as a value (`rand`, e.g. a shake), the tick counter masked, a clip frame tested for equality, and a blend helper called
+with a constant factor. A float update that contains `1/fps`, `fps` or the enemy dt is class `dt` and
+not listed. A hit with a patch site at the instruction, in the 12 before it or at the function's entry
+counts as patched.
+
+- The scan itself cannot tell a roll made every tick from one made when a state starts. That is read
+  by hand; what has been read is in `docs/re/TICK-IDIOMS.md`.
+- It does not follow values through helper functions, so a step inside a callee (the slug turn
+  `0x421B30`) is missed or shows only as class `field`. Eileen's movement is an example: the position
+  goes through a getter and a setter, and was found by reading the functions around her listed hits.
+- Checked against the fixes already made: all 14 dice-roll sites, the particle gates, the turn steps,
+  the decay factors and the slug ramp are found and marked patched. Not found: thresholds and gains
+  applied to input, calls whose length is in clip frames, and the HP bar's and eye icon's `sin(counter)`
+  steps (their counters are listed as `int`).
 
 ### Phase 4 plan: coverage by sampling
 
