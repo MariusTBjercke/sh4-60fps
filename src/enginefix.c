@@ -262,7 +262,9 @@ static void resolve_knobs(const Sh4Config *config, KnobState *knobs, int *effect
     knobs->gates = (knobs->fps_global && config->tick_gates) ? 1 : 0;
     knobs->step_ramp = (knobs->fps_global && config->tick_step_ramp) ? 1 : 0;
     knobs->fp_bob = (knobs->fps_global && config->tick_fp_bob) ? 1 : 0;
-    knobs->dialogue = (knobs->fps_global && config->tick_dialogue) ? 1 : 0;
+    /* 0x44C3E0 is only called from Eileen's update, and [tick] eileen already counts its lines 30 times
+     * a second. With the doubled wait on top, her lines ran at half speed (0.6.0). */
+    knobs->dialogue = (knobs->fps_global && config->tick_dialogue && !config->tick_eileen) ? 1 : 0;
     knobs->eye = (knobs->fps_global && config->tick_eye) ? 1 : 0;
     knobs->hp_bar = (knobs->fps_global && config->tick_hp_bar) ? 1 : 0;
     knobs->turn = (knobs->fps_global && config->tick_turn) ? 1 : 0;
@@ -306,6 +308,8 @@ static void resolve_knobs(const Sh4Config *config, KnobState *knobs, int *effect
     }
     if (config->tick_dialogue && !knobs->fps_global) {
         log_warn("knobs: [tick] dialogue=1 ignored because the simulation is not at 60 Hz");
+    } else if (config->tick_dialogue && config->tick_eileen) {
+        log_line(0, "knobs: [tick] dialogue is covered by eileen=1; its site stays stock");
     }
 
     if (knobs->fps_global) {
