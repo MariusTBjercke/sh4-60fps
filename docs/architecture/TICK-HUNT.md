@@ -38,7 +38,8 @@ closed during play loses at most the last 2 s of events; the report reads what i
   "something looked wrong here". The recorder beeps once. Option `--mark-key`.
 - Output: `local/hunt/<yyyy-mm-dd>_<hhmmss>/` with `events.bin.gz` (per tick, per live slot),
   `fields.npz` (per-offset change statistics), `marks.json`, `states.jsonl` (the game state
-  stack `0x01236D48`/`0x01236D4C` and the menu words, on each change), `meta.json` and a copy of the
+  stack `0x01236D48`/`0x01236D4C` and the menu words, on each change), `hauntings.jsonl` (room 302's
+  hauntings, once a second in world 1; the report turns it into age per second), `meta.json` and a copy of the
   installed `sh4_60fps.ini`. Eileen keeps her position elsewhere in the slot; `TRACK` in `common.py`
   lists such entities. `report.py` writes `report.md` next to them.
 - `report.py --entlog <csv>` reads an older `entlog.py` capture instead of a session.

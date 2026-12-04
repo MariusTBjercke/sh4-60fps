@@ -110,6 +110,8 @@ def verdict(ratio, z1, z2):
 
 def quat_angle(q0, q1):
     dot = np.abs(np.sum(q0 * q1, axis=1))
+    # A still object with a rounded quaternion (norm 0.99997) would otherwise turn a little every tick.
+    dot = dot / (np.linalg.norm(q0, axis=1) * np.linalg.norm(q1, axis=1))
     return 2.0 * np.arccos(np.clip(dot, 0.0, 1.0))
 
 
@@ -351,7 +353,27 @@ def fmt(x):
     return "%.3g" % x
 
 
-def write_report(path, title, rows_ev, groups, cmp_rows, cmp_all, fsus, marks, meta, ini_path, known, args):
+def haunting_rates(haunts):
+    """index -> {60: [age ticks, play seconds], 30: ..., first/last strength, candle}."""
+    out = {}
+    for s in haunts:
+        for i, strength, candle, state, age in s["h"]:
+            v = out.setdefault(i, {60: [0, 0.0], 30: [0, 0.0], "first": strength})
+            v["last"], v["candle"] = strength, candle
+    for a, b in zip(haunts, haunts[1:]):
+        # Play time stops in menus; a gap means the room was left (the age then jumps once).
+        if b["t"] - a["t"] > 3 or a["fps"] != b["fps"] or a["menu"] or b["menu"] or b["fps"] not in (60, 30):
+            continue
+        sec = (b["play"] - a["play"]) / b["fps"]
+        ages = {h[0]: h[4] for h in a["h"] if h[3] == 1}
+        for i, _, _, state, age in b["h"]:
+            if state == 1 and i in ages and sec > 0 and age >= ages[i]:
+                out[i][b["fps"]][0] += age - ages[i]
+                out[i][b["fps"]][1] += sec
+    return out
+
+
+def write_report(path, title, rows_ev, groups, cmp_rows, cmp_all, fsus, marks, meta, ini_path, known, args, haunts=()):
     L = []
     P = L.append
     P("# Tick hunt report: %s" % title)
@@ -458,6 +480,21 @@ def write_report(path, title, rows_ev, groups, cmp_rows, cmp_all, fsus, marks, m
                                                                           fmt(a6), fmt(a3)))
             P("")
 
+    if haunts:
+        P("## Hauntings in room 302")
+        P("")
+        P("From `hauntings.jsonl` (once a second in world 1). Age per second of play should be 30 at both "
+          "rates; cleared = by candle, faded = by itself. Cleared %d → %d, faded %d → %d." % (
+              haunts[0]["cleared"], haunts[-1]["cleared"], haunts[0]["faded"], haunts[-1]["faded"]))
+        P("")
+        P("| Haunting | Age/s at 60 Hz | Age/s at 30 Hz | Seconds 60/30 | Strength first → last | Candle damage last |")
+        P("|---|---|---|---|---|---|")
+        for i, v in sorted(haunting_rates(haunts).items()):
+            P("| %d | %s | %s | %.0f/%.0f | %.0f → %.0f | %.0f |" % (
+                i, fmt(v[60][0] / v[60][1]) if v[60][1] else "-", fmt(v[30][0] / v[30][1]) if v[30][1] else "-",
+                v[60][1], v[30][1], v["first"], v["last"], v["candle"]))
+        P("")
+
     if marks:
         P("## Marks")
         P("")
@@ -487,7 +524,7 @@ def main():
     with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "known.json")) as f:
         known = json.load(f)
 
-    meta, marks, fields, ini = {}, [], None, None
+    meta, marks, fields, ini, haunts = {}, [], None, None, []
     if args.entlog:
         rows = load_entlog(args.entlog)
         out = args.out or os.path.splitext(args.entlog)[0] + "-report.md"
@@ -505,6 +542,14 @@ def main():
                         meta = json.load(f)
                     else:
                         marks = json.load(f)
+        p = os.path.join(d, "hauntings.jsonl")
+        if os.path.exists(p):
+            with open(p) as f:
+                for line in f:
+                    try:
+                        haunts.append(json.loads(line))
+                    except ValueError:
+                        break               # a line cut off when the window was closed
         p = os.path.join(d, "fields.npz")
         if os.path.exists(p):
             fields = dict(np.load(p))
@@ -524,7 +569,7 @@ def main():
             multi[cb].add((w, s))
     cmp_all = [r for r in compare(merged, args.min_seconds) if len(multi[r[0][2]]) > 1]
     fsus = field_suspects(fields, args.include_scenes, args.min_seconds, args.top) if fields else {}
-    write_report(out, title, rows, groups, cmp_rows, cmp_all, fsus, marks, meta, ini, known, args)
+    write_report(out, title, rows, groups, cmp_rows, cmp_all, fsus, marks, meta, ini, known, args, haunts)
     n_flag = sum(1 for r in cmp_rows + cmp_all if r[9] in ("PER TICK?", "SLOWER AT 60?"))
     print("report: %d rows, %d comparisons, %d flagged -> %s" % (len(rows), len(cmp_rows) + len(cmp_all), n_flag, out))
 

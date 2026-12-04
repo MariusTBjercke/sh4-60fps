@@ -1,5 +1,6 @@
 """Shared layout for the tick hunt recorder and report (build 1.0.0.1; docs/re/BINARY-MAP.md)."""
 import os
+import struct
 
 import numpy as np
 
@@ -65,6 +66,20 @@ ROW_DTYPE = np.dtype([
     ("t", "<f8"), ("tick", "<u4"), ("fps", "u1"), ("world", "u1"), ("scene", "u1"), ("flags", "u1"),
     ("slot", "<u2"), ("cb", "<u4"), ("w", "<u4", (10,)), ("pos", "<f4", (3,)), ("quat", "<f4", (4,)),
 ])
+
+
+def hauntings(rd):
+    """Room 302 hauntings (0x010A5100, 15 x 0x40, docs/re/BINARY-MAP.md): play time in ticks, the
+    counters, and [index, strength, candle damage, state, age in ticks] of each one that is in use."""
+    raw = rd.read(0x010A5100, 15 * 0x40)
+    if raw is None:
+        return None
+    rows = []
+    for i in range(15):
+        strength, candle, state, age = struct.unpack_from("<ffii", raw, i * 0x40 + 0x20)
+        if state:
+            rows.append([i, round(strength, 1), round(candle, 1), state, age])
+    return {"play": rd.u32(0x00FD5BD0), "faded": rd.u32(0x010A50F4), "cleared": rd.u32(0x010A5620), "h": rows}
 
 
 def _ok(p):

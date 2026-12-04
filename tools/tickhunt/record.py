@@ -179,6 +179,8 @@ def main():
 
     ev = gzip.open(os.path.join(out_dir, "events.bin.gz"), "wb", compresslevel=1)
     states = open(os.path.join(out_dir, "states.jsonl"), "w")   # game state stack and menu, on change
+    haunt = open(os.path.join(out_dir, "hauntings.jsonl"), "w")  # room 302 hauntings, once a second there
+    last_haunt = 0.0
     prev_stack = None
     slot_stats = FieldStats(C.SLOT_DWORDS)
     player_stats = FieldStats(C.PLAYER_DWORDS)
@@ -254,6 +256,13 @@ def main():
                                              "scene": cur_scene}) + "\n")
                     states.flush()
                     prev_stack = cur_stack
+            if cur_world == 1 and time.time() - last_haunt >= 1.0:
+                last_haunt = time.time()
+                s = C.hauntings(rd)
+                if s is not None:
+                    s.update(t=last_haunt, tick=tick, fps=cur_fps, scene=cur_scene, menu=menu)
+                    haunt.write(json.dumps(s) + "\n")
+                    haunt.flush()
             sf = rd.read(C.VA_SCENE_FRAME, 4)
             blob = rd.read(C.SLOT_BASE, C.NSLOT * C.STRIDE)
             pblob = rd.read(C.PLAYER_BASE, C.PLAYER_DWORDS * 4)
@@ -344,6 +353,7 @@ def main():
         flush()
         ev.close()
         states.close()
+        haunt.close()
         save_fields()
         winmm.timeEndPeriod(1)
         meta.update({"end": time.time(), "ticks": n_ticks, "rows": n_rows, "missed_ticks": n_missed,
