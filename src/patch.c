@@ -510,6 +510,18 @@ static __declspec(naked) void object_turn(void)
     }
 }
 
+/* 0x4EAB20 gives the angle per tick of the wheels in the water prison: +-0.0491 rad while it turns, 0 when
+ * it stands still, and a random angle of at most 0.0061 rad while it is blocked and shakes. */
+typedef float(__cdecl *Sh4WheelAngleFn)(void);
+static float __cdecl water_wheel_angle(void)
+{
+    float angle = ((Sh4WheelAngleFn)(uintptr_t)0x004EAB20u)();
+    if (angle > 0.04f || angle < -0.04f) {
+        return angle * g_scene_step;
+    }
+    return flame_hold() ? 0.0f : angle;
+}
+
 /* 0x4E28E0: MOV EAX,[ESP+4]; MOV EAX,[EAX+40Ch]; then it adds one to [EAX]. */
 static __declspec(naked) void object_blink(void)
 {
@@ -641,6 +653,18 @@ static volatile float g_foot_weight_20 = 0.2f;
 static volatile float g_foot_step = 4.0f;
 static volatile float g_ease_20 = 0.2f;
 static volatile float g_rate_float = 30.0f;
+static volatile float g_flame_follow = 0.5f;
+static volatile float g_flame_tail_30 = 0.3f;
+static volatile float g_flame_tail_35 = 0.35f;
+static volatile float g_flame_tail_40 = 0.4f;
+
+/* A point that keeps the share f of its distance to a moving target on every tick stays f / (1 - f) ticks
+ * behind it. The share that gives the same time behind at another rate. */
+static float trail_share(double f, int rate)
+{
+    double ticks = f / (1.0 - f) * (double)rate / 30.0;
+    return rate > 30 ? (float)(ticks / (1.0 + ticks)) : (float)f;
+}
 
 /* [tick] eileen_pose: 0x421D70(out, a, b, 0.2) -> 1 - 0.8^(30/rate). */
 static __declspec(naked) void slerp_ease_20(void)
@@ -669,6 +693,10 @@ static void coverage_rate(int rate)
     g_foot_step = 4.0f * k;
     g_ease_20 = rate > 30 ? (float)(1.0 - pow(1.0 - 0.2f, 30.0 / (double)rate)) : 0.2f;
     g_rate_float = rate > 30 ? (float)rate : 30.0f;
+    g_flame_follow = 1.0f - trail_share(0.5, rate);
+    g_flame_tail_30 = trail_share(0.3, rate);
+    g_flame_tail_35 = trail_share(0.35, rate);
+    g_flame_tail_40 = trail_share(0.4, rate);
 }
 
 typedef int(__cdecl *Sh4FlameNextFn)(int next);
@@ -1829,6 +1857,8 @@ static const void *stub_rel(Sh4Operand operand)
         return (const void *)&rumble_step;
     case SH4_OPERAND_SLERP_20_CALL:
         return (const void *)&slerp_ease_20;
+    case SH4_OPERAND_WATER_WHEEL_CALL:
+        return (const void *)&water_wheel_angle;
     default:
         return NULL;
     }
@@ -1877,6 +1907,14 @@ static const volatile float *rate_constant(Sh4Operand operand)
         return &g_ease_20;
     case SH4_OPERAND_RATE_FLOAT:
         return &g_rate_float;
+    case SH4_OPERAND_FLAME_FOLLOW:
+        return &g_flame_follow;
+    case SH4_OPERAND_FLAME_TAIL_30:
+        return &g_flame_tail_30;
+    case SH4_OPERAND_FLAME_TAIL_35:
+        return &g_flame_tail_35;
+    case SH4_OPERAND_FLAME_TAIL_40:
+        return &g_flame_tail_40;
     default:
         return NULL;
     }

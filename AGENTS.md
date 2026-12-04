@@ -225,7 +225,7 @@ Offsets below are virtual addresses in that build.
 ## Commands
 
 ```powershell
-python tools\verify-sites.py                  # 280/280 sites ok on the installed build
+python tools\verify-sites.py                  # 294/294 sites ok on the installed build
 python tools\verify-sites.py --search         # locate the same sites by signature
 python tools\verify-sites.py --json           # machine-readable, for scripts
 

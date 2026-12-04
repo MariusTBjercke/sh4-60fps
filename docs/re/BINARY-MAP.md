@@ -704,6 +704,7 @@ itself. Several helpers take `work` in ESI or EAX.
 | `0x43FAB0` | function | Health (`*work`, `0x010A1348`) and condition `+0x08`: a counted part up to `0x43FBBC`, then haunting with `1/fps`. Sites `tick-eileen-health*` (`0x43FBBF`) | disassembly |
 | `0x43EC40` | function | Hits from her collision object `+0xD0`: kind `+0xB4`, attack `+0xD4`, the same enemy ignored for 90 ticks (`+0xE0`) | decompiled |
 | `0x44C3E0` | function | Her voice line: state `+0x302`, ticks `+0x304`, subtitle through `0x4D1E30` and `0x4D1E50` on every tick. Line `+0x308`: text bank, text, voice, then the tick limit (`+0x0C`, counted from the start of the text) and the lines left (`+0x0E`) | decompiled |
+| `0x4EAC70`, `0x4EAFC0` | functions | Update callbacks of the water prison wheels: rotation × a turn of `0x4EAB20()` rad per tick (±0.0491 turning, ≤ 0.0061 random blocked, 0 stopped) | disassembly; `0x4EAC70` measured, `docs/validation/12-water-wheel-2026-12-05.md` |
 | `0x614B10` | table | The 16 blood texts Eileen reads (`0x44CD60`), stride 0x30: text place, her place, scene `+0x20`, text number `+0x24`. Lines in `0x614510`, or `0x614830` when `0x43E930` is 2 or 3 | disassembly, `docs/validation/11-eileen-voice-2026-12-04.md` |
 | `0x445A00` | function | Copies her position, heading, speed and health percent to `0x010A1C40`…`0x010A1D04` for other code | decompiled |
 

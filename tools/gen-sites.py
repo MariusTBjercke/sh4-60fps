@@ -247,6 +247,7 @@ OPERANDS = {
     "overlay_shrink_call": "SH4_OPERAND_OVERLAY_SHRINK_CALL",
     "rumble_call": "SH4_OPERAND_RUMBLE_CALL",
     "slerp_20_call": "SH4_OPERAND_SLERP_20_CALL",
+    "water_wheel_call": "SH4_OPERAND_WATER_WHEEL_CALL",
     "street_car_spawn_callback": "SH4_OPERAND_STREET_CAR_SPAWN_CALLBACK",
     "street_ped_spawn_callback": "SH4_OPERAND_STREET_PED_SPAWN_CALLBACK",
     "passer_callback": "SH4_OPERAND_PASSER_CALLBACK",
@@ -263,6 +264,10 @@ OPERANDS = {
     "foot_step": "SH4_OPERAND_FOOT_STEP",
     "ease_20": "SH4_OPERAND_EASE_20",
     "rate_float": "SH4_OPERAND_RATE_FLOAT",
+    "flame_follow": "SH4_OPERAND_FLAME_FOLLOW",
+    "flame_tail_30": "SH4_OPERAND_FLAME_TAIL_30",
+    "flame_tail_35": "SH4_OPERAND_FLAME_TAIL_35",
+    "flame_tail_40": "SH4_OPERAND_FLAME_TAIL_40",
 }
 OPERAND_ENUM = (
     "typedef enum Sh4Operand {\n"

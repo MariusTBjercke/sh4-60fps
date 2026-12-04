@@ -1,5 +1,14 @@
 # Changelog
 
+## [Unreleased]
+
+### Fixed
+
+- The wheel at the bottom of the water prison turned twice as fast at 60 Hz (`[tick] objects`, new sites `tick-objects-wheel-*`;
+  `docs/validation/12-water-wheel-2026-12-05.md`).
+- The flame of the torch in the forest world trailed only half as far behind a moving torch at 60 Hz (`[tick] effects`, new sites
+  `tick-effects-flame-*`; `docs/validation/12-torch-2026-12-05.md`).
+
 ## [0.7.0] - 2026-12-04
 
 The eleven new `[tick]` keys below are on in the shipped ini although they have had little testing in game: versions before
