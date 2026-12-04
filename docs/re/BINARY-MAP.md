@@ -647,7 +647,37 @@ The slugs crawling on the floor of a room in world 6 (scene 5).
 | `0x4896B0` | function | Crawl: turn spring `+0x88/+0x8C` and speed spring `+0x98/+0x9C` (`0x4216D0`, damp 0.9, stiff 0.1). Turns the body by `+0x88` every tick (`0x421B30` at `0x48980D` → `0x45DB60`); tail factor `+0xA4` ± 0.05 per tick (`0x4898DB`, `0x4898F8`, `[0x5B7DB0]`), capped at 0.7; moves by speed × `+0x94` × dt (`0x451C50`). Sites `tick-slug-turn`, `tick-slug-ramp-*` | disassembly |
 | `0x48A080` | function | Body chain: four points (`work+0x20`.., 16 bytes apart) follow their targets, `p = t + (p - t) x f`, `f = +0xA4` (× 0.5 when `+0x90`). Only caller `0x48BD66`. Site `tick-slug-tail` | decompiled |
 | `0x421B30` | function | Axis-angle to quaternion `(out, axis, angle)` | decompiled |
-| `0x47581D`, `0x475B18` | code | The same ± 0.05 ramp on `+0x60` in other enemies (not identified, not patched) | byte search |
+| `0x47581D`, `0x475B18` | code | The same ± 0.05 ramp on `+0x60` in the crawler `0x476170`, see below | byte search |
+
+### Crawler `0x476170` (2026-12-04, `[tick] crawler`)
+
+An enemy built like the slugs; which one it is has not been seen. 6 slots in world 2 scene 1
+(`local/hunt/2026-12-04_001850`). Read from the code, not tested in game.
+
+| Address | Kind | Meaning | Evidence |
+|---|---|---|---|
+| `0x476170` | function | Update callback. Calls the state handler `0x4760E0` (EAX), `0x475E10`, then the body chain `0x475BC0` (EAX, `CALL` at `0x476198`). The first one also steps the group's speed spring `0xFD0F18` | disassembly |
+| `0x4755E0` | function | State 1, crawling: `0x4215D0() < 0.002` per tick (`0x47564D`) starts a pause of 1–3 s in `+0x58` counted with dt; turn spring `+0x50/+0x54`, speed spring `+0x58/+0x5C`; turns by `+0x50` per tick (`0x475766`); follow factor `+0x60` ± 0.05 per tick (`0x47581D`, `0x47583A`); moves by speed × dt (`0x451C50`) | disassembly |
+| `0x475900` | function | State 2 and up, towards a target: the same turn (`0x475A5E`), ramp (`0x475B18`, `0x475B35`) and step | disassembly |
+| `0x475BC0` | function | Body chain (entity in EAX): four points at `work+0x10`.., `p = t + (p - t) x f`, `f = +0x60`. Only caller `0x476198` | disassembly |
+| `0x44E300` | function | 1 while the playhead is more than half the clip length away from the clip's frame `+0x10`, or when no clip plays | disassembly |
+| `0x451B90`, `0x451BD0`, `0x451BF0` | functions | Bits 0, 1 and 2 of the collision flags `+0x90` of the object at `*(slot+0x408)+0x38` | disassembly |
+
+### Room 302 hauntings (2026-12-04, `[tick] haunting`)
+
+| Address | Kind | Meaning | Evidence |
+|---|---|---|---|
+| `0x010A5100` | data | 15 hauntings × `0x40`: position `+0x10`, strength `+0x20` (float, 10000 at the start), candle damage `+0x24`, state `+0x28` (1 active, 2 gone), age in ticks `+0x2C` | disassembly; read live (`docs/validation/11-haunting-2026-12-04.md`) |
+| `0x697C50` | data | Their table, 15 × `0x50`: position `+0x00`, radius `+0x28`, scene mask `+0x2C`, level `+0x30`, name `+0x34` (Japanese). 0 crack in the wall, 1 window, 2 right window (moved with 1), 3 picture, 4 sofa, 5 superintendent, 6 ghost, 7 telephone, 8 wall doll, 9 television, 10 figure, 11 shoes, 12 clock, 13 lump of flesh in the fridge, 14 blood from the tap | file bytes |
+| callbacks | functions | 0 `0x548310`, 1 `0x54AC50`, 3 `0x549A70`, 4 `0x54A7E0`, 5 `0x54A220`, 6 `0x5493A0`, 7 `0x549600`, 8 `0x548950`, 9 `0x54A930`, 10 `0x549C40`, 11 `0x549FE0`, 12 `0x546D60`, 13 `0x548F20` and `0x549150`, 14 `0x54A380`; the index is work `+0x18` | `local/hunt/2026-12-04_190654` |
+| `0x5480F0` | function | Haunting update, per tick in the room: candle damage (`0x53A8D0` × 100), then `0x547CB0` for each (`CALL` at `0x548249`); ends with `0x010A50F8` = play time | disassembly; live |
+| `0x547CB0` | function | Aging (index in EDX, ticks on the stack): past 9000 the strength falls 3.333 per tick; at 0 state 2, and `0x010A5620` += 1 when the candle damage reached 3000, else `0x010A50F4` += 1 | disassembly |
+| `0x547D80` | function | On entering: time away (`CALL 0x4F75C0` at `0x547D93`), 90 % to try one new haunting after 1800 ticks; starts it with `0x5476C0` | disassembly |
+| `0x548600`, `0x549910`, `0x54A6B0` | functions | The dolls' own update callback (states at `0x548854`), and the draw callbacks of the picture and the sofa. All three count per tick | disassembly (`docs/validation/11-haunting-2026-12-04.md`, "The other hauntings") |
+| `0x54AC50` | function | Update callback of the two living room windows that rattle (haunting 1, world 1 scene 1), installed at `0x54AF4E`/`0x54AFF4`: state 0 picks a wait of 8–191 ticks, 1 counts it down and plays `0xC6D9`, 2 steps a table of heights (`0x698348`, `0x698368`), one entry per tick. Sites `tick-haunting-hop-*` | disassembly; `local/hunt/2026-12-04_190654` |
+| `0x547300`, `0x547380` | functions | Cleared / (cleared + faded + active), 1.0 when there are none; 1 when that is below 0.8 (read by `0x4CEDD0`, `0x4CEE00`, probably the ending) | disassembly |
+| `0x419500` | function | Starts a clip crossfade (work, seconds): step `+0x10` = 1 / (seconds × 30.0), weight `+0x0C`; `0x419580` adds the step once per tick. Callers `0x44F20A`, `0x44F295`, `0x487F09`, `0x55B9BD`, `0x55BBBC` | disassembly |
+| `0x00FD5BD0` | dword | Play time in ticks (`INC` at `0x4EF9E4`); `0x4F75C0` returns it, `0x4F75D0` divides it by fps | disassembly; live |
 
 ### Giant head in the hospital (2026-12-03, `[tick] giant_head`)
 
@@ -673,7 +703,8 @@ itself. Several helpers take `work` in ESI or EAX.
 | `0x4470D0` | function | Changes her state (`slot+0x410`) unless `+0x354` is still counting down from 5 | decompiled; state switches 2.00 × at 60 Hz |
 | `0x43FAB0` | function | Health (`*work`, `0x010A1348`) and condition `+0x08`: a counted part up to `0x43FBBC`, then haunting with `1/fps`. Sites `tick-eileen-health*` (`0x43FBBF`) | disassembly |
 | `0x43EC40` | function | Hits from her collision object `+0xD0`: kind `+0xB4`, attack `+0xD4`, the same enemy ignored for 90 ticks (`+0xE0`) | decompiled |
-| `0x44C3E0` | function | Her voice line: state `+0x302`, ticks `+0x304`, subtitle through `0x4D1E30` and `0x4D1E50` on every tick | decompiled |
+| `0x44C3E0` | function | Her voice line: state `+0x302`, ticks `+0x304`, subtitle through `0x4D1E30` and `0x4D1E50` on every tick. Line `+0x308`: text bank, text, voice, then the tick limit (`+0x0C`, counted from the start of the text) and the lines left (`+0x0E`) | decompiled |
+| `0x614B10` | table | The 16 blood texts Eileen reads (`0x44CD60`), stride 0x30: text place, her place, scene `+0x20`, text number `+0x24`. Lines in `0x614510`, or `0x614830` when `0x43E930` is 2 or 3 | disassembly, `docs/validation/11-eileen-voice-2026-12-04.md` |
 | `0x445A00` | function | Copies her position, heading, speed and health percent to `0x010A1C40`…`0x010A1D04` for other code | decompiled |
 
 ### Voice-synced subtitles: the apartment radio (2026-12-02, `[tick] voice_sync`)

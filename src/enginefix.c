@@ -56,6 +56,17 @@ typedef struct KnobState {
     int spring;       /* the enemy sway springs (0x4216D0) swing at their 30 Hz speed */
     int slug;         /* the slugs pause and move their tail as at 30 Hz */
     int giant_head;   /* the giant head's eyes shake as at 30 Hz */
+    int enemy_rolls;  /* other enemies' per-tick rolls keep their chance per second */
+    int crawler;      /* the enemy 0x476170 pauses, turns and moves its tail as at 30 Hz */
+    int haunting;     /* the hauntings in room 302 last as long as at 30 Hz */
+    int street_spawn; /* street cars and pedestrians appear as often as at 30 Hz */
+    int wanderer; /* the wandering character 0x4E0680 waits, turns and walks as at 30 Hz */
+    int objects; /* single scenery objects move as at 30 Hz */
+    int effects; /* camera shakes, an event fade, the closing eye and an overlay run as at 30 Hz */
+    int crossfade; /* blends between two animation clips last as long as at 30 Hz */
+    int rumble; /* gamepad vibration lasts as long as at 30 Hz */
+    int approach; /* Henry is moved and turned to an interaction as at 30 Hz */
+    int eileen_pose; /* Eileen's head and feet move as at 30 Hz */
     int eileen;       /* Eileen walks, turns, waits and recovers as at 30 Hz */
     int voice_sync;   /* subtitles synced to a voice follow its real play position */
     int candle;       /* the place-candle action places it once (0x540110) */
@@ -143,6 +154,28 @@ static int site_enabled(const Sh4Site *site, const KnobState *knobs)
         return knobs->slug;
     case SH4_KNOB_TICK_GIANT_HEAD:
         return knobs->giant_head;
+    case SH4_KNOB_TICK_ENEMY_ROLLS:
+        return knobs->enemy_rolls;
+    case SH4_KNOB_TICK_CRAWLER:
+        return knobs->crawler;
+    case SH4_KNOB_TICK_HAUNTING:
+        return knobs->haunting;
+    case SH4_KNOB_TICK_STREET_SPAWN:
+        return knobs->street_spawn;
+    case SH4_KNOB_TICK_WANDERER:
+        return knobs->wanderer;
+    case SH4_KNOB_TICK_OBJECTS:
+        return knobs->objects;
+    case SH4_KNOB_TICK_EFFECTS:
+        return knobs->effects;
+    case SH4_KNOB_TICK_CROSSFADE:
+        return knobs->crossfade;
+    case SH4_KNOB_TICK_RUMBLE:
+        return knobs->rumble;
+    case SH4_KNOB_TICK_APPROACH:
+        return knobs->approach;
+    case SH4_KNOB_TICK_EILEEN_POSE:
+        return knobs->eileen_pose;
     case SH4_KNOB_TICK_EILEEN:
         return knobs->eileen;
     case SH4_KNOB_TICK_VOICE_SYNC:
@@ -246,7 +279,16 @@ static void resolve_knobs(const Sh4Config *config, KnobState *knobs, int *effect
             config->tick_scene_speed || config->tick_dog_motion || config->tick_dog_attack ||
             config->tick_flame || config->tick_ghost_attack || config->tick_wall_attack ||
             config->tick_voice_sync || config->tick_spring || config->tick_slug ||
-            config->tick_giant_head || config->tick_eileen) {
+            config->tick_giant_head || config->tick_eileen ||
+            config->tick_enemy_rolls || config->tick_crawler || config->tick_haunting ||
+            config->tick_street_spawn ||
+            config->tick_wanderer ||
+            config->tick_objects ||
+            config->tick_effects ||
+            config->tick_crossfade ||
+            config->tick_rumble ||
+            config->tick_approach ||
+            config->tick_eileen_pose) {
             log_warn("knobs: [tick] keys ignored at present_fps=30");
         }
         log_line(0, "knobs: present_fps=30 -> stock clock (window fix=%d, dev skip_intro=%d)",
@@ -287,6 +329,17 @@ static void resolve_knobs(const Sh4Config *config, KnobState *knobs, int *effect
     knobs->spring = (knobs->fps_global && config->tick_spring) ? 1 : 0;
     knobs->slug = (knobs->fps_global && config->tick_slug) ? 1 : 0;
     knobs->giant_head = (knobs->fps_global && config->tick_giant_head) ? 1 : 0;
+    knobs->enemy_rolls = (knobs->fps_global && config->tick_enemy_rolls) ? 1 : 0;
+    knobs->crawler = (knobs->fps_global && config->tick_crawler) ? 1 : 0;
+    knobs->haunting = (knobs->fps_global && config->tick_haunting) ? 1 : 0;
+    knobs->street_spawn = (knobs->fps_global && config->tick_street_spawn) ? 1 : 0;
+    knobs->wanderer = (knobs->fps_global && config->tick_wanderer) ? 1 : 0;
+    knobs->objects = (knobs->fps_global && config->tick_objects) ? 1 : 0;
+    knobs->effects = (knobs->fps_global && config->tick_effects) ? 1 : 0;
+    knobs->crossfade = (knobs->fps_global && config->tick_crossfade) ? 1 : 0;
+    knobs->rumble = (knobs->fps_global && config->tick_rumble) ? 1 : 0;
+    knobs->approach = (knobs->fps_global && config->tick_approach) ? 1 : 0;
+    knobs->eileen_pose = (knobs->fps_global && config->tick_eileen_pose) ? 1 : 0;
     knobs->eileen = (knobs->fps_global && config->tick_eileen) ? 1 : 0;
     knobs->voice_sync = (knobs->fps_global && config->tick_voice_sync) ? 1 : 0;
     knobs->mouse = (knobs->fps_global && config->tick_mouse) ? 1 : 0;
@@ -299,9 +352,18 @@ static void resolve_knobs(const Sh4Config *config, KnobState *knobs, int *effect
     *effective_fps = knobs->fps_global ? 60 : 30;
 
     log_line(0, "knobs: present=%d fps_global=%d legacy_130=%d anim=%d window=%d fade=%d gates=%d "
-                "step_ramp=%d fp_bob=%d dialogue=%d eye=%d hp_bar=%d turn=%d clip_time=%d title=%d street=%d peephole=%d move=%d knock=%d anim_step=%d scene_jump=%d scene_speed=%d dog_motion=%d dog_attack=%d flame=%d ghost_attack=%d wall_attack=%d spring=%d slug=%d giant_head=%d eileen=%d voice_sync=%d screen_fade=%d mouse=%d interp=%d", knobs->present, knobs->fps_global,
+                "step_ramp=%d fp_bob=%d dialogue=%d eye=%d hp_bar=%d turn=%d clip_time=%d title=%d street=%d peephole=%d move=%d knock=%d anim_step=%d scene_jump=%d scene_speed=%d dog_motion=%d dog_attack=%d flame=%d ghost_attack=%d wall_attack=%d spring=%d slug=%d giant_head=%d enemy_rolls=%d crawler=%d haunting=%d eileen=%d voice_sync=%d screen_fade=%d mouse=%d interp=%d", knobs->present, knobs->fps_global,
              knobs->legacy_130, knobs->anim, knobs->window, knobs->fade, knobs->gates,
-             knobs->step_ramp, knobs->fp_bob, knobs->dialogue, knobs->eye, knobs->hp_bar, knobs->turn, knobs->clip_time, knobs->title, knobs->street, knobs->peephole, knobs->move, knobs->knock, knobs->anim_step, knobs->scene_jump, knobs->scene_speed, knobs->dog_motion, knobs->dog_attack, knobs->flame, knobs->ghost_attack, knobs->wall_attack, knobs->spring, knobs->slug, knobs->giant_head, knobs->eileen, knobs->voice_sync, knobs->screen_fade, knobs->mouse, knobs->interp);
+             knobs->step_ramp, knobs->fp_bob, knobs->dialogue, knobs->eye, knobs->hp_bar, knobs->turn, knobs->clip_time, knobs->title, knobs->street, knobs->peephole, knobs->move, knobs->knock, knobs->anim_step, knobs->scene_jump, knobs->scene_speed, knobs->dog_motion, knobs->dog_attack, knobs->flame, knobs->ghost_attack, knobs->wall_attack, knobs->spring, knobs->slug, knobs->giant_head, knobs->enemy_rolls, knobs->crawler, knobs->haunting, knobs->eileen, knobs->voice_sync, knobs->screen_fade, knobs->mouse, knobs->interp);
+    log_line(0, "knobs: tick (0.7): street_spawn=%d wanderer=%d objects=%d effects=%d crossfade=%d rumble=%d approach=%d eileen_pose=%d",
+             knobs->street_spawn,
+             knobs->wanderer,
+             knobs->objects,
+             knobs->effects,
+             knobs->crossfade,
+             knobs->rumble,
+             knobs->approach,
+             knobs->eileen_pose);
     if (config->tick_clip_time && !knobs->anim) {
         log_warn("knobs: [tick] clip_time=1 ignored because anim_fps is not 60 (clip frames are "
                  "only 1/30 s with the animation timebase fix)");
@@ -420,9 +482,18 @@ static void on_process_attach(HINSTANCE instance)
                 "experimental=%d", config.present_fps, config.fps_global, config.legacy_130,
              config.anim_fps, config.match_dt, config.experimental);
     log_line(0, "ini: fixes.window_look=%d tick.fade=%d tick.gates=%d tick.step_ramp=%d "
-                "tick.fp_bob=%d tick.dialogue=%d tick.eye=%d tick.hp_bar=%d tick.turn=%d tick.clip_time=%d tick.title=%d tick.street=%d tick.peephole=%d tick.move=%d tick.knock=%d tick.anim_step=%d tick.scene_jump=%d tick.scene_speed=%d tick.dog_motion=%d tick.dog_attack=%d tick.flame=%d tick.ghost_attack=%d tick.wall_attack=%d tick.spring=%d tick.slug=%d tick.giant_head=%d tick.eileen=%d tick.voice_sync=%d tick.screen_fade=%d tick.mouse=%d tick.menus=%d tick.scene_lock=%d dev.skip_intro=%d",
+                "tick.fp_bob=%d tick.dialogue=%d tick.eye=%d tick.hp_bar=%d tick.turn=%d tick.clip_time=%d tick.title=%d tick.street=%d tick.peephole=%d tick.move=%d tick.knock=%d tick.anim_step=%d tick.scene_jump=%d tick.scene_speed=%d tick.dog_motion=%d tick.dog_attack=%d tick.flame=%d tick.ghost_attack=%d tick.wall_attack=%d tick.spring=%d tick.slug=%d tick.giant_head=%d tick.enemy_rolls=%d tick.crawler=%d tick.haunting=%d tick.eileen=%d tick.voice_sync=%d tick.screen_fade=%d tick.mouse=%d tick.menus=%d tick.scene_lock=%d dev.skip_intro=%d",
              config.window_look, config.tick_fade, config.tick_gates, config.tick_step_ramp,
-             config.tick_fp_bob, config.tick_dialogue, config.tick_eye, config.tick_hp_bar, config.tick_turn, config.tick_clip_time, config.tick_title, config.tick_street, config.tick_peephole, config.tick_move, config.tick_knock, config.tick_anim_step, config.tick_scene_jump, config.tick_scene_speed, config.tick_dog_motion, config.tick_dog_attack, config.tick_flame, config.tick_ghost_attack, config.tick_wall_attack, config.tick_spring, config.tick_slug, config.tick_giant_head, config.tick_eileen, config.tick_voice_sync, config.tick_screen_fade, config.tick_mouse, config.tick_menus, config.tick_scene_lock, config.dev_skip_intro);
+             config.tick_fp_bob, config.tick_dialogue, config.tick_eye, config.tick_hp_bar, config.tick_turn, config.tick_clip_time, config.tick_title, config.tick_street, config.tick_peephole, config.tick_move, config.tick_knock, config.tick_anim_step, config.tick_scene_jump, config.tick_scene_speed, config.tick_dog_motion, config.tick_dog_attack, config.tick_flame, config.tick_ghost_attack, config.tick_wall_attack, config.tick_spring, config.tick_slug, config.tick_giant_head, config.tick_enemy_rolls, config.tick_crawler, config.tick_haunting, config.tick_eileen, config.tick_voice_sync, config.tick_screen_fade, config.tick_mouse, config.tick_menus, config.tick_scene_lock, config.dev_skip_intro);
+    log_line(0, "ini: tick (0.7): street_spawn=%d wanderer=%d objects=%d effects=%d crossfade=%d rumble=%d approach=%d eileen_pose=%d",
+             config.tick_street_spawn,
+             config.tick_wanderer,
+             config.tick_objects,
+             config.tick_effects,
+             config.tick_crossfade,
+             config.tick_rumble,
+             config.tick_approach,
+             config.tick_eileen_pose);
     log_line(0, "ini: interp.camera=%d interp.actors=%d interp.replay=%d interp.blend=%d "
                 "interp.redraw_targets=%d telemetry.csv=%d "
                 "telemetry.flush_frames=%d telemetry.census=%d",

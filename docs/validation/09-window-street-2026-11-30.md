@@ -32,7 +32,8 @@ Equal per tick, double per second: both are pure per-tick movers.
   -half the brake factor), brakes behind the car ahead (`+0x20C`) and at a stop line, then
   `speed += accel` and `position (+0x1E0) += speed × lane direction`, and sets the draw object with
   `0x419E00`. There is no dt anywhere. Drawing is a separate callback `0x54CD00` (`0x5538D0`, slot
-  `+0x428`).
+  `+0x428`). *Corrected 2026-12-04: `+0x428` is the callback that runs when the slot is freed (`0x553AA0`), and
+  `0x54CD00` releases the car's models. The fix does not depend on it.*
 * **Pedestrians `0x550300`.** Each tick they follow a path of points: `position (+0x100) += speed
   (+0x180) × direction (+0xF0)`, with the direction steered towards the next point. The draw
   callback is `0x53FD10`. The spawner `0x5508A0` also calls `0x550300` directly a number of times to

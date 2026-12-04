@@ -76,6 +76,17 @@ KNOBS = {
     "load_memory": "SH4_KNOB_LOAD_MEMORY",
     "tick_giant_head": "SH4_KNOB_TICK_GIANT_HEAD",
     "tick_eileen": "SH4_KNOB_TICK_EILEEN",
+    "tick_enemy_rolls": "SH4_KNOB_TICK_ENEMY_ROLLS",
+    "tick_crawler": "SH4_KNOB_TICK_CRAWLER",
+    "tick_haunting": "SH4_KNOB_TICK_HAUNTING",
+    "tick_street_spawn": "SH4_KNOB_TICK_STREET_SPAWN",
+    "tick_wanderer": "SH4_KNOB_TICK_WANDERER",
+    "tick_objects": "SH4_KNOB_TICK_OBJECTS",
+    "tick_effects": "SH4_KNOB_TICK_EFFECTS",
+    "tick_crossfade": "SH4_KNOB_TICK_CROSSFADE",
+    "tick_rumble": "SH4_KNOB_TICK_RUMBLE",
+    "tick_approach": "SH4_KNOB_TICK_APPROACH",
+    "tick_eileen_pose": "SH4_KNOB_TICK_EILEEN_POSE",
 }
 KNOB_ENUM = (
     "typedef enum Sh4Knob {\n"
@@ -123,7 +134,18 @@ KNOB_ENUM = (
     "    SH4_KNOB_LOAD_MEMORY = 41,\n"
     "    SH4_KNOB_TICK_GIANT_HEAD = 42,\n"
     "    SH4_KNOB_TICK_EILEEN = 43,\n"
-    "    SH4_KNOB_COUNT = 44\n"
+    "    SH4_KNOB_TICK_ENEMY_ROLLS = 44,\n"
+    "    SH4_KNOB_TICK_CRAWLER = 45,\n"
+    "    SH4_KNOB_TICK_HAUNTING = 46,\n"
+    "    SH4_KNOB_TICK_STREET_SPAWN = 47,\n"
+    "    SH4_KNOB_TICK_WANDERER = 48,\n"
+    "    SH4_KNOB_TICK_OBJECTS = 49,\n"
+    "    SH4_KNOB_TICK_EFFECTS = 50,\n"
+    "    SH4_KNOB_TICK_CROSSFADE = 51,\n"
+    "    SH4_KNOB_TICK_RUMBLE = 52,\n"
+    "    SH4_KNOB_TICK_APPROACH = 53,\n"
+    "    SH4_KNOB_TICK_EILEEN_POSE = 54,\n"
+    "    SH4_KNOB_COUNT = 55\n"
     "} Sh4Knob;\n"
 )
 # A site with "dll_operand" gets its 4 patched bytes from the DLL at start-up,
@@ -199,6 +221,48 @@ OPERANDS = {
     "eileen_entry_jmp": "SH4_OPERAND_EILEEN_ENTRY_JMP",
     "eileen_health_call": "SH4_OPERAND_EILEEN_HEALTH_CALL",
     "eileen_move_call": "SH4_OPERAND_EILEEN_MOVE_CALL",
+    "enemy_roll_mid_call": "SH4_OPERAND_ENEMY_ROLL_MID_CALL",
+    "crawler_follow_call": "SH4_OPERAND_CRAWLER_FOLLOW_CALL",
+    "haunting_age_call": "SH4_OPERAND_HAUNTING_AGE_CALL",
+    "haunting_away_call": "SH4_OPERAND_HAUNTING_AWAY_CALL",
+    "haunting_hop_jmp": "SH4_OPERAND_HAUNTING_HOP_JMP",
+    "haunting_rand_call": "SH4_OPERAND_HAUNTING_RAND_CALL",
+    "haunting_tv_rand_call": "SH4_OPERAND_HAUNTING_TV_RAND_CALL",
+    "haunting_phone_jmp": "SH4_OPERAND_HAUNTING_PHONE_JMP",
+    "haunting_dolls_jmp": "SH4_OPERAND_HAUNTING_DOLLS_JMP",
+    "haunting_clock_jmp": "SH4_OPERAND_HAUNTING_CLOCK_JMP",
+    "haunting_sofa_jmp": "SH4_OPERAND_HAUNTING_SOFA_JMP",
+    "wanderer_call": "SH4_OPERAND_WANDERER_CALL",
+    "lift_open_call": "SH4_OPERAND_LIFT_OPEN_CALL",
+    "lift_close_call": "SH4_OPERAND_LIFT_CLOSE_CALL",
+    "drift_call": "SH4_OPERAND_DRIFT_CALL",
+    "turn_limit_call": "SH4_OPERAND_TURN_LIMIT_CALL",
+    "blink_jmp": "SH4_OPERAND_BLINK_JMP",
+    "shake_a_call": "SH4_OPERAND_SHAKE_A_CALL",
+    "shake_b_call": "SH4_OPERAND_SHAKE_B_CALL",
+    "shake_c_call": "SH4_OPERAND_SHAKE_C_CALL",
+    "event_fade_call": "SH4_OPERAND_EVENT_FADE_CALL",
+    "eye_close_call": "SH4_OPERAND_EYE_CLOSE_CALL",
+    "overlay_grow_call": "SH4_OPERAND_OVERLAY_GROW_CALL",
+    "overlay_shrink_call": "SH4_OPERAND_OVERLAY_SHRINK_CALL",
+    "rumble_call": "SH4_OPERAND_RUMBLE_CALL",
+    "slerp_20_call": "SH4_OPERAND_SLERP_20_CALL",
+    "street_car_spawn_callback": "SH4_OPERAND_STREET_CAR_SPAWN_CALLBACK",
+    "street_ped_spawn_callback": "SH4_OPERAND_STREET_PED_SPAWN_CALLBACK",
+    "passer_callback": "SH4_OPERAND_PASSER_CALLBACK",
+    "spin_step": "SH4_OPERAND_SPIN_STEP",
+    "fadeout_step": "SH4_OPERAND_FADEOUT_STEP",
+    "slide_step": "SH4_OPERAND_SLIDE_STEP",
+    "sway_phase_step": "SH4_OPERAND_SWAY_PHASE_STEP",
+    "sway_turn_step": "SH4_OPERAND_SWAY_TURN_STEP",
+    "overlay_phase_a": "SH4_OPERAND_OVERLAY_PHASE_A",
+    "overlay_phase_b": "SH4_OPERAND_OVERLAY_PHASE_B",
+    "turn_ramp": "SH4_OPERAND_TURN_RAMP",
+    "foot_weight_30": "SH4_OPERAND_FOOT_WEIGHT_30",
+    "foot_weight_20": "SH4_OPERAND_FOOT_WEIGHT_20",
+    "foot_step": "SH4_OPERAND_FOOT_STEP",
+    "ease_20": "SH4_OPERAND_EASE_20",
+    "rate_float": "SH4_OPERAND_RATE_FLOAT",
 }
 OPERAND_ENUM = (
     "typedef enum Sh4Operand {\n"

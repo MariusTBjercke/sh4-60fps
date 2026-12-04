@@ -58,6 +58,17 @@ typedef struct Sh4Config {
     int tick_spring;      /* 1 = the sway spring 0x4216D0 (25 callers, JMP at its entry) and the peephole creatures' decay/follow (0x4ACA49, 0x4ACC47/58/6B) keep their 30 Hz speed */
     int tick_slug;        /* 1 = the slugs' crawl pause roll (CALL 0x4215D0 at 0x489A6E), tail factor ramp (0x4898DB, 0x4898F8) and tail follow (CALL 0x48A080 at 0x48BD66) and turn per tick (CALL 0x421B30 at 0x48980D) keep their 30 Hz timing */
     int tick_giant_head;  /* 1 = the eyes of the giant head in the hospital (update 0x4E2EB0) get a new random shake 30 times a second */
+    int tick_enemy_rolls; /* 1 = 23 per-tick rolls of other enemies (CALL 0x4215D0, docs/re/TICK-IDIOMS.md section 2) keep their chance per second */
+    int tick_crawler;     /* 1 = the crawling enemy 0x476170: pause roll (0x47564D), tail ramp (0x47581D, 0x47583A, 0x475B18, 0x475B35), turn (CALL 0x421B30 at 0x475766, 0x475A5E) and tail follow (CALL 0x475BC0 at 0x476198) keep their 30 Hz timing */
+    int tick_haunting;    /* 1 = the hauntings in room 302 age 30 ticks a second (CALL 0x547CB0 at 0x548249) and the time away is counted in 30 Hz ticks (CALL 0x4F75C0 at 0x547D93); the rattling windows, telephone, dolls, clock, television, picture, sofa, flesh and figure keep their 30 Hz timing */
+    int tick_street_spawn; /* 1 = the spawners of the street cars and pedestrians outside the window (0x54E1A0, 0x550B10) step 30 times a second */
+    int tick_wanderer; /* 1 = the wandering character in world 3 scene 20 (update 0x4E0680) waits, turns and walks on 30 ticks a second */
+    int tick_objects; /* 1 = scenery objects that count ticks move at their 30 Hz speed: 0x4DD550, 0x4D56A0, 0x4EA710, 0x4DBC90, 0x4E58B0, 0x4E7270, 0x4E28E0, 0x4E3D20, 0x54F770 */
+    int tick_effects; /* 1 = small screen effects at their 30 Hz speed: camera shake signs (0x4DFB7C, 0x4E355A, 0x4E3997), an event fade (0x4E7B30), the closing interaction eye (0x4F4D16), the overlay 0x443310 */
+    int tick_crossfade; /* 1 = blends between two animation clips (0x419500) last as long as at 30 Hz, for every character */
+    int tick_rumble; /* 1 = gamepad vibration (0x4F81B0) lasts as long as at 30 Hz */
+    int tick_approach; /* 1 = Henry is eased to a fixed place (0x5424F0) and turned to an interaction (0x5010E0) as at 30 Hz */
+    int tick_eileen_pose; /* 1 = Eileen's head turn (0x43D950) and foot placement (0x43D120, 0x43D290, 0x43D3E0) move as at 30 Hz */
     int tick_eileen;      /* 1 = Eileen (update 0x44ADE0) decides, waits and recovers on 30 ticks a second and walks with steps x 30/rate on every tick */
     int tick_voice_sync;  /* 1 = the voice play position for synced subtitles (CALL 0x40D390 at 0x40BB9A, ticks x 100/30) is scaled by 30/rate */
     int tick_dog_motion;  /* 1 = the dog mover 0x48CF30 moves its table distance x 30 / the current rate per tick (0x48CFC2, 0x48D21E) */

@@ -556,3 +556,15 @@ separate one-tick jolt: `0x54C190` state 3 sets `0x010A57D0` on the click, and t
 `0x54C690` lowers the picture by 30 for that tick. `[tick] knock` holds it `rate/30` ticks; owner:
 the same at 60 and 30 Hz (`docs/validation/10-knock-2026-12-01.md`). The look-sequence schedule
 above is still open.
+
+## Q24 — Can the clip crossfade be corrected in one place?
+
+`0x419500(work, seconds)` computes the step as 1 / (seconds × 30.0) (`FMUL [0x5B7508]` at `0x419525`, bytes
+`D8 0D 08 75 5B 00`) and `0x419580` adds it once per tick, so every blend between two clips takes half its time at 60 Hz.
+With the current rate as the operand, the step would be right for all five callers (`0x44F20A`, `0x44F295`,
+`0x487F09`, `0x55B9BD`, `0x55BBBC`). Read from the code on 2026-12-04 and built as
+`[tick] crossfade` (`docs/validation/11-coverage-2026-12-04.md`); not tested in game.
+
+Settles it: check that nothing else writes `+0x10`, that all five callers mean seconds, and that `0x419580` runs once
+per tick for each of them. Then log the weight `+0x0C` of one character through a clip change at 60 and 30 Hz. It
+touches every animated character, so it needs its own ini key.

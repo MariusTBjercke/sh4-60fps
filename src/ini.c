@@ -147,6 +147,17 @@ void ini_defaults(Sh4Config *config)
     config->tick_spring = 0;
     config->tick_slug = 0;
     config->tick_giant_head = 0;
+    config->tick_enemy_rolls = 0;
+    config->tick_crawler = 0;
+    config->tick_haunting = 0;
+    config->tick_street_spawn = 0;
+    config->tick_wanderer = 0;
+    config->tick_objects = 0;
+    config->tick_effects = 0;
+    config->tick_crossfade = 0;
+    config->tick_rumble = 0;
+    config->tick_approach = 0;
+    config->tick_eileen_pose = 0;
     config->tick_eileen = 0;
     config->tick_screen_fade = 0;
     config->tick_mouse = 0;
@@ -325,6 +336,50 @@ static void apply_key(Sh4Config *config, const char *section, const char *key,
         }
         if (_stricmp(key, "eileen") == 0) {
             set_int(&config->tick_eileen, value, 0, 1, section, key, line);
+            return;
+        }
+        if (_stricmp(key, "enemy_rolls") == 0) {
+            set_int(&config->tick_enemy_rolls, value, 0, 1, section, key, line);
+            return;
+        }
+        if (_stricmp(key, "street_spawn") == 0) {
+            set_int(&config->tick_street_spawn, value, 0, 1, section, key, line);
+            return;
+        }
+        if (_stricmp(key, "wanderer") == 0) {
+            set_int(&config->tick_wanderer, value, 0, 1, section, key, line);
+            return;
+        }
+        if (_stricmp(key, "objects") == 0) {
+            set_int(&config->tick_objects, value, 0, 1, section, key, line);
+            return;
+        }
+        if (_stricmp(key, "effects") == 0) {
+            set_int(&config->tick_effects, value, 0, 1, section, key, line);
+            return;
+        }
+        if (_stricmp(key, "crossfade") == 0) {
+            set_int(&config->tick_crossfade, value, 0, 1, section, key, line);
+            return;
+        }
+        if (_stricmp(key, "rumble") == 0) {
+            set_int(&config->tick_rumble, value, 0, 1, section, key, line);
+            return;
+        }
+        if (_stricmp(key, "approach") == 0) {
+            set_int(&config->tick_approach, value, 0, 1, section, key, line);
+            return;
+        }
+        if (_stricmp(key, "eileen_pose") == 0) {
+            set_int(&config->tick_eileen_pose, value, 0, 1, section, key, line);
+            return;
+        }
+        if (_stricmp(key, "haunting") == 0) {
+            set_int(&config->tick_haunting, value, 0, 1, section, key, line);
+            return;
+        }
+        if (_stricmp(key, "crawler") == 0) {
+            set_int(&config->tick_crawler, value, 0, 1, section, key, line);
             return;
         }
         if (_stricmp(key, "giant_head") == 0) {

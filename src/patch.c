@@ -245,6 +245,432 @@ static float __cdecl ghost_roll(void)
     return r;
 }
 
+/* [tick] enemy_rolls: the ghosts' idle roll at 0x4B0013 tests both ends of one
+ * value (< 0.001 ... 0.003 and > 0.99), so it cannot be scaled. Here the roll
+ * is made on 30 ticks a second, and the others get 0.5, which starts nothing.
+ * The other rolls under this key only test "rand < p" (p <= 0.1) and use
+ * ghost_roll. */
+static float __cdecl enemy_roll_mid(void)
+{
+    if (flame_hold()) {
+        return 0.5f;
+    }
+    return ((Sh4Rand01Fn)(uintptr_t)0x004215D0u)();
+}
+
+/* [tick] haunting: the hauntings in room 302 (0x010A5100, 15 x 0x40) count
+ * their age in ticks. 0x547CB0 (index in EDX, ticks on the stack) adds one per
+ * tick, and past 9000 a haunting fades by itself, so at 60 Hz it was gone in
+ * half the time. The stub skips the ticks above 30 a second. */
+static __declspec(naked) void haunting_age(void)
+{
+    __asm {
+        push edx
+        call flame_hold
+        pop edx
+        test eax, eax
+        jz run
+        ret
+    run:
+        mov ecx, 0x00547CB0
+        jmp ecx
+    }
+}
+
+/* The two living room windows rattle while haunting 1 is active (update callback
+ * 0x54AC50): the wait between hops, the hop itself (one table entry per tick)
+ * and its sound are counted in ticks. The callback only sets their position
+ * and rotation, so a held tick returns at once and keeps the pose. The first
+ * five bytes become a JMP here, as for the giant head's eyes. */
+static __declspec(naked) void haunting_hop_entry(void)
+{
+    __asm {
+        call flame_hold
+        test eax, eax
+        jz run
+        ret
+    run:
+        push ebp
+        mov ebp, esp
+        and esp, 0xFFFFFFF0
+        mov ecx, 0x0054AC56
+        jmp ecx
+    }
+}
+
+/* On entering the room 0x547D80 takes the play time 0x00FD5BD0 (in ticks)
+ * minus 0x010A50F8, its value on the last tick in the room: 1800 or more may
+ * start a new haunting. The wrapper returns a play time whose distance to the
+ * last one is in 30 Hz ticks. The counter itself stays as it is, because its
+ * other readers multiply by fps. */
+static int32_t __cdecl haunting_away(void)
+{
+    int32_t rate = *(volatile int32_t *)(uintptr_t)0x005D5248u;
+    int32_t play = *(volatile int32_t *)(uintptr_t)0x00FD5BD0u;
+    int32_t last = *(volatile int32_t *)(uintptr_t)0x010A50F8u;
+
+    if (rate <= 30 || play <= last) {
+        return play;
+    }
+    return last + (int32_t)(((long long)play - last) * 30 / rate);
+}
+
+/* ---- 2026-12-04: more code that counts ticks (docs/validation/11-haunting-2026-12-04.md,
+ * 11-coverage-2026-12-04.md). The game was built with link-time code generation, so a
+ * caller may rely on registers a helper happens not to touch. The stubs below change
+ * only what the replaced instructions changed, or registers that are loaded next. */
+
+/* ZF clear on a tick above 30 a second, set otherwise. Keeps every register. */
+static __declspec(naked) void hold_flag(void)
+{
+    __asm {
+        push eax
+        push ecx
+        push edx
+        call flame_hold
+        test eax, eax
+        pop edx
+        pop ecx
+        pop eax
+        ret
+    }
+}
+
+/* [tick] haunting: rand() (0x5771A6), or -1 on a held tick. Every test it is used
+ * for fails on -1: (rand >> 1 & 3) < 1 and (rand & 0x1FE) == 0. */
+static __declspec(naked) void haunting_rand(void)
+{
+    __asm {
+        call hold_flag
+        jnz held
+        push 0x005771A6
+        ret
+    held:
+        or eax, -1
+        ret
+    }
+}
+
+/* The television's flicker uses the value itself: the last one on a held tick. */
+static int32_t g_tv_rand;
+static __declspec(naked) void haunting_tv_rand(void)
+{
+    __asm {
+        call hold_flag
+        jnz held
+        mov eax, 0x005771A6
+        call eax
+        mov g_tv_rand, eax
+        ret
+    held:
+        mov eax, g_tv_rand
+        ret
+    }
+}
+
+/* The telephone's update 0x549600: waits and a sound, nothing to draw. */
+static __declspec(naked) void haunting_phone_entry(void)
+{
+    __asm {
+        call hold_flag
+        jz run
+        ret
+    run:
+        push ebx
+        push ebp
+        push esi
+        push edi
+        mov edi, dword ptr [esp + 0x14]
+        push 0x00549608
+        ret
+    }
+}
+
+/* The dolls, in place of JA 0x5486F1 after CMP EAX,0Ch at 0x548614 (EAX = state).
+ * 0x548628 is the jump table, 0x5486F1 the tail with the animation step. */
+static __declspec(naked) void haunting_dolls(void)
+{
+    __asm {
+        ja tail
+        test eax, eax
+        jz run
+        call hold_flag
+        jnz tail
+    run:
+        push 0x00548628
+        ret
+    tail:
+        push 0x005486F1
+        ret
+    }
+}
+
+/* The clock, in place of CMP EAX,1388h at 0x546E21 (EAX and ST0 = strength). On a
+ * held tick only the clip speed [ESP+18h] is set, and the old angle of the short
+ * hand is left in ST0 for the FSTP at 0x546E85. */
+static __declspec(naked) void haunting_clock(void)
+{
+    __asm {
+        call hold_flag
+        jnz held
+        cmp eax, 0x1388
+        push 0x00546E26
+        ret
+    held:
+        fmul dword ptr ds:[0x005B745C]
+        fstp dword ptr [esp + 0x18]
+        fld dword ptr ds:[0x010A50B4]
+        push 0x00546E84
+        ret
+    }
+}
+
+/* The sofa's alpha, in place of MOV ECX,[0x010A5758] at 0x54A6E6. */
+static __declspec(naked) void haunting_sofa(void)
+{
+    __asm {
+        mov ecx, dword ptr ds:[0x010A5758]
+        call hold_flag
+        jnz held
+        push 0x0054A6EC
+        ret
+    held:
+        push 0x0054A711
+        ret
+    }
+}
+
+/* [tick] wanderer: in place of CALL [EDI]; ADD ESP,8 at 0x4E06A6 (ESI = slot, pushed
+ * twice, EDI = the state's entry in 0x622330). Returning 1 ends the handler loop. */
+static __declspec(naked) void wanderer_state(void)
+{
+    __asm {
+        movzx eax, word ptr [esi + 0x410]
+        cmp eax, 1
+        jb run
+        cmp eax, 4
+        ja run
+        call hold_flag
+        jz run
+        mov eax, 1
+        ret 8
+    run:
+        push esi
+        call dword ptr [edi]
+        add esp, 4
+        ret 8
+    }
+}
+
+/* [tick] objects: position +- speed +0x390 x 30/rate (0x4DD911, 0x4DD9BA). */
+static __declspec(naked) void lift_open(void)
+{
+    __asm {
+        fld dword ptr [esi + 0x390]
+        fmul g_scene_step
+        faddp st(1), st
+        ret
+    }
+}
+
+static __declspec(naked) void lift_close(void)
+{
+    __asm {
+        fld dword ptr [esi + 0x390]
+        fmul g_scene_step
+        fchs
+        faddp st(1), st
+        ret
+    }
+}
+
+/* 0x4D56A0 (slot in ECX) returns 1 when the object has arrived. */
+static __declspec(naked) void object_drift(void)
+{
+    __asm {
+        call hold_flag
+        jnz held
+        push 0x004D56A0
+        ret
+    held:
+        xor eax, eax
+        ret
+    }
+}
+
+/* 0x4656E0(angle, target, largest step): the step is a turn per tick. */
+static __declspec(naked) void object_turn(void)
+{
+    __asm {
+        fld dword ptr [esp + 0x0C]
+        fmul g_scene_step
+        fstp dword ptr [esp + 0x0C]
+        push 0x004656E0
+        ret
+    }
+}
+
+/* 0x4E28E0: MOV EAX,[ESP+4]; MOV EAX,[EAX+40Ch]; then it adds one to [EAX]. */
+static __declspec(naked) void object_blink(void)
+{
+    __asm {
+        call hold_flag
+        jz run
+        ret
+    run:
+        mov eax, dword ptr [esp + 4]
+        mov eax, dword ptr [eax + 0x40C]
+        push 0x004E28EA
+        ret
+    }
+}
+
+/* [tick] effects: MOV [sign],EAX of three camera shakes. The flags before it are
+ * used by the jump after it. */
+static __declspec(naked) void shake_sign_a(void)
+{
+    __asm {
+        pushfd
+        call hold_flag
+        jnz held
+        mov dword ptr ds:[0x00FD22D8], eax
+    held:
+        popfd
+        ret
+    }
+}
+
+static __declspec(naked) void shake_sign_b(void)
+{
+    __asm {
+        pushfd
+        call hold_flag
+        jnz held
+        mov dword ptr ds:[0x00FD2308], eax
+    held:
+        popfd
+        ret
+    }
+}
+
+static __declspec(naked) void shake_sign_c(void)
+{
+    __asm {
+        pushfd
+        call hold_flag
+        jnz held
+        mov dword ptr ds:[0x00FD3310], eax
+    held:
+        popfd
+        ret
+    }
+}
+
+/* ADD EDX,4; MOV EAX,EDX at 0x4E7B3D. */
+static __declspec(naked) void event_fade_step(void)
+{
+    __asm {
+        call hold_flag
+        jnz held
+        add edx, 4
+    held:
+        mov eax, edx
+        ret
+    }
+}
+
+/* MOV EAX,[0x01079AF0] at 0x4F4D16; INC EAX and the store follow. */
+static __declspec(naked) void eye_close_count(void)
+{
+    __asm {
+        mov eax, dword ptr ds:[0x01079AF0]
+        call hold_flag
+        jz run
+        dec eax
+    run:
+        ret
+    }
+}
+
+/* The overlay 0x443310: size [ESI] +- speed [ESI+4]. */
+static __declspec(naked) void overlay_grow(void)
+{
+    __asm {
+        fld dword ptr [esi + 4]
+        fmul g_scene_step
+        fadd dword ptr [esi]
+        ret
+    }
+}
+
+static __declspec(naked) void overlay_shrink(void)
+{
+    __asm {
+        fld dword ptr [esi + 4]
+        fmul g_scene_step
+        fchs
+        fadd dword ptr [esi]
+        ret
+    }
+}
+
+/* [tick] rumble: the vibration player 0x4F81B0, no arguments. */
+static __declspec(naked) void rumble_step(void)
+{
+    __asm {
+        call hold_flag
+        jnz held
+        push 0x004F81B0
+        ret
+    held:
+        ret
+    }
+}
+
+/* Constants per tick, at their stock value at 30 Hz. */
+static volatile float g_spin_step = 0.17453294f;
+static volatile float g_fadeout_step = 0.025f;
+static volatile float g_slide_step = 40.0f;
+static volatile float g_sway_phase = 0.0001f;
+static volatile float g_sway_turn = 0.01f;
+static volatile float g_overlay_phase_a = 0.00161f;
+static volatile float g_overlay_phase_b = 0.00101f;
+static volatile float g_turn_ramp = 0.1f;
+static volatile float g_foot_weight_30 = 0.3f;
+static volatile float g_foot_weight_20 = 0.2f;
+static volatile float g_foot_step = 4.0f;
+static volatile float g_ease_20 = 0.2f;
+static volatile float g_rate_float = 30.0f;
+
+/* [tick] eileen_pose: 0x421D70(out, a, b, 0.2) -> 1 - 0.8^(30/rate). */
+static __declspec(naked) void slerp_ease_20(void)
+{
+    __asm {
+        fld g_ease_20
+        fstp dword ptr [esp + 0x10]
+        push 0x00421D70
+        ret
+    }
+}
+
+static void coverage_rate(int rate)
+{
+    float k = rate > 30 ? 30.0f / (float)rate : 1.0f;
+    g_spin_step = 0.17453294f * k;
+    g_fadeout_step = 0.025f * k;
+    g_slide_step = 40.0f * k;
+    g_sway_phase = 0.0001f * k;
+    g_sway_turn = 0.01f * k;
+    g_overlay_phase_a = 0.00161f * k;
+    g_overlay_phase_b = 0.00101f * k;
+    g_turn_ramp = 0.1f * k;
+    g_foot_weight_30 = 0.3f * k;
+    g_foot_weight_20 = 0.2f * k;
+    g_foot_step = 4.0f * k;
+    g_ease_20 = rate > 30 ? (float)(1.0 - pow(1.0 - 0.2f, 30.0 / (double)rate)) : 0.2f;
+    g_rate_float = rate > 30 ? (float)rate : 30.0f;
+}
+
 typedef int(__cdecl *Sh4FlameNextFn)(int next);
 static int __cdecl flame_candle_next(int next)
 {
@@ -685,6 +1111,51 @@ static void __cdecl slug_turn(float *out, const float *axis, float angle)
     ((Sh4AxisAngleFn)(uintptr_t)0x00421B30u)(out, axis, angle);
 }
 
+/* [tick] crawler: the enemy 0x476170 is built like the slugs. 0x475BC0 (entity
+ * in EAX) pulls its four body points toward their chain targets,
+ * p = target + (p - target) x f per tick, with f = work+0x60
+ * (work = *(*(entity+0x408)+0x24)). Above 30 Hz the factor is f^(30/rate) for
+ * the call, the stock follow per second, and is put back afterwards. */
+static void __cdecl crawler_follow_run(void *entity)
+{
+    int32_t rate = *(volatile int32_t *)(uintptr_t)0x005D5248u;
+    float *work = NULL;
+    /* volatile: the compiler does not know that the call below may change the
+     * XMM registers, and kept the value in xmm0. */
+    volatile float saved = 0.0f;
+
+    if (rate > 30 && rate <= 480 && entity != NULL) {
+        uint8_t *p408 = *(uint8_t **)((uint8_t *)entity + 0x408);
+        if (p408 != NULL) {
+            work = *(float **)(p408 + 0x24);
+        }
+        if (work != NULL) {
+            saved = work[0x60 / 4];
+            if (saved > 0.0f) {
+                work[0x60 / 4] = (float)pow((double)saved, 30.0 / (double)rate);
+            }
+        }
+    }
+    __asm {
+        mov eax, entity
+        mov ecx, 0x00475BC0
+        call ecx
+    }
+    if (work != NULL) {
+        work[0x60 / 4] = saved;
+    }
+}
+
+static __declspec(naked) void crawler_follow(void)
+{
+    __asm {
+        push eax
+        call crawler_follow_run
+        add esp, 4
+        ret
+    }
+}
+
 /* Pulls the playhead back so that the stepper's own `+0x34 += +0x38`
  * nets step x 30/rate. The remainder of the division is spread over ticks
  * with the frame counter, so the long-run speed is exact. Only above 30 Hz. */
@@ -934,6 +1405,34 @@ static void __cdecl street_ped_fenced(uint32_t slot)
 {
     if (street_step_now()) {
         ((GameSlotFn)(uintptr_t)0x00550300u)(slot);
+    }
+}
+
+/* [tick] street_spawn, [tick] objects: update callbacks that run 30 times a second.
+ * State 0 (slot+0x410) always runs: it sets the object up or steps its clip. */
+static int slot_step_now(uint32_t slot)
+{
+    return *(volatile uint16_t *)(uintptr_t)(slot + 0x410u) == 0 || street_step_now();
+}
+
+static void __cdecl street_car_spawner(uint32_t slot)
+{
+    if (slot_step_now(slot)) {
+        ((GameSlotFn)(uintptr_t)0x0054E1A0u)(slot);
+    }
+}
+
+static void __cdecl street_ped_spawner(uint32_t slot)
+{
+    if (slot_step_now(slot)) {
+        ((GameSlotFn)(uintptr_t)0x00550B10u)(slot);
+    }
+}
+
+static void __cdecl object_passer(uint32_t slot)
+{
+    if (slot_step_now(slot)) {
+        ((GameSlotFn)(uintptr_t)0x004E7270u)(slot);
     }
 }
 
@@ -1284,11 +1783,111 @@ static void put_u32(uint8_t *out, uint32_t value)
     out[3] = (uint8_t)((value >> 24) & 0xFFu);
 }
 
+/* Where the sites of 2026-12-04 point: a CALL or JMP target, a callback, or a float. */
+static const void *stub_rel(Sh4Operand operand)
+{
+    switch (operand) {
+    case SH4_OPERAND_HAUNTING_RAND_CALL:
+        return (const void *)&haunting_rand;
+    case SH4_OPERAND_HAUNTING_TV_RAND_CALL:
+        return (const void *)&haunting_tv_rand;
+    case SH4_OPERAND_HAUNTING_PHONE_JMP:
+        return (const void *)&haunting_phone_entry;
+    case SH4_OPERAND_HAUNTING_DOLLS_JMP:
+        return (const void *)&haunting_dolls;
+    case SH4_OPERAND_HAUNTING_CLOCK_JMP:
+        return (const void *)&haunting_clock;
+    case SH4_OPERAND_HAUNTING_SOFA_JMP:
+        return (const void *)&haunting_sofa;
+    case SH4_OPERAND_WANDERER_CALL:
+        return (const void *)&wanderer_state;
+    case SH4_OPERAND_LIFT_OPEN_CALL:
+        return (const void *)&lift_open;
+    case SH4_OPERAND_LIFT_CLOSE_CALL:
+        return (const void *)&lift_close;
+    case SH4_OPERAND_DRIFT_CALL:
+        return (const void *)&object_drift;
+    case SH4_OPERAND_TURN_LIMIT_CALL:
+        return (const void *)&object_turn;
+    case SH4_OPERAND_BLINK_JMP:
+        return (const void *)&object_blink;
+    case SH4_OPERAND_SHAKE_A_CALL:
+        return (const void *)&shake_sign_a;
+    case SH4_OPERAND_SHAKE_B_CALL:
+        return (const void *)&shake_sign_b;
+    case SH4_OPERAND_SHAKE_C_CALL:
+        return (const void *)&shake_sign_c;
+    case SH4_OPERAND_EVENT_FADE_CALL:
+        return (const void *)&event_fade_step;
+    case SH4_OPERAND_EYE_CLOSE_CALL:
+        return (const void *)&eye_close_count;
+    case SH4_OPERAND_OVERLAY_GROW_CALL:
+        return (const void *)&overlay_grow;
+    case SH4_OPERAND_OVERLAY_SHRINK_CALL:
+        return (const void *)&overlay_shrink;
+    case SH4_OPERAND_RUMBLE_CALL:
+        return (const void *)&rumble_step;
+    case SH4_OPERAND_SLERP_20_CALL:
+        return (const void *)&slerp_ease_20;
+    default:
+        return NULL;
+    }
+}
+
+static const void *stub_abs(Sh4Operand operand)
+{
+    switch (operand) {
+    case SH4_OPERAND_STREET_CAR_SPAWN_CALLBACK:
+        return (const void *)&street_car_spawner;
+    case SH4_OPERAND_STREET_PED_SPAWN_CALLBACK:
+        return (const void *)&street_ped_spawner;
+    case SH4_OPERAND_PASSER_CALLBACK:
+        return (const void *)&object_passer;
+    default:
+        return NULL;
+    }
+}
+
+static const volatile float *rate_constant(Sh4Operand operand)
+{
+    switch (operand) {
+    case SH4_OPERAND_SPIN_STEP:
+        return &g_spin_step;
+    case SH4_OPERAND_FADEOUT_STEP:
+        return &g_fadeout_step;
+    case SH4_OPERAND_SLIDE_STEP:
+        return &g_slide_step;
+    case SH4_OPERAND_SWAY_PHASE_STEP:
+        return &g_sway_phase;
+    case SH4_OPERAND_SWAY_TURN_STEP:
+        return &g_sway_turn;
+    case SH4_OPERAND_OVERLAY_PHASE_A:
+        return &g_overlay_phase_a;
+    case SH4_OPERAND_OVERLAY_PHASE_B:
+        return &g_overlay_phase_b;
+    case SH4_OPERAND_TURN_RAMP:
+        return &g_turn_ramp;
+    case SH4_OPERAND_FOOT_WEIGHT_30:
+        return &g_foot_weight_30;
+    case SH4_OPERAND_FOOT_WEIGHT_20:
+        return &g_foot_weight_20;
+    case SH4_OPERAND_FOOT_STEP:
+        return &g_foot_step;
+    case SH4_OPERAND_EASE_20:
+        return &g_ease_20;
+    case SH4_OPERAND_RATE_FLOAT:
+        return &g_rate_float;
+    default:
+        return NULL;
+    }
+}
+
 void patch_rate_changed(int rate)
 {
     if (rate > 0) {
         g_scene_step = 30.0f / (float)rate;
         spring_rate(rate);
+        coverage_rate(rate);
     }
 }
 
@@ -1302,6 +1901,7 @@ void patch_bind_operands(Sh4Site *sites, int count, int rate)
     g_eye_pulse_step = (float)(SH4_PI / 12.0 * k);
     g_scene_step = (float)k;
     spring_rate(rate);
+    coverage_rate(rate);
     g_hp_status_step = (float)(SH4_PI / 32.0 * k);
     g_hp_low_step = (float)(SH4_PI / 8.0 * k);
     g_hp_mid_step = (float)(SH4_PI / 12.0 * k);
@@ -1523,6 +2123,31 @@ void patch_bind_operands(Sh4Site *sites, int count, int rate)
             imm = (uint32_t)((uintptr_t)&slug_turn - next);
             break;
         }
+        case SH4_OPERAND_ENEMY_ROLL_MID_CALL: {
+            uintptr_t next = image_base() + site->rva + 4u;
+            imm = (uint32_t)((uintptr_t)&enemy_roll_mid - next);
+            break;
+        }
+        case SH4_OPERAND_CRAWLER_FOLLOW_CALL: {
+            uintptr_t next = image_base() + site->rva + 4u;
+            imm = (uint32_t)((uintptr_t)&crawler_follow - next);
+            break;
+        }
+        case SH4_OPERAND_HAUNTING_AGE_CALL: {
+            uintptr_t next = image_base() + site->rva + 4u;
+            imm = (uint32_t)((uintptr_t)&haunting_age - next);
+            break;
+        }
+        case SH4_OPERAND_HAUNTING_HOP_JMP: {
+            uintptr_t next = image_base() + site->rva + 4u;
+            imm = (uint32_t)((uintptr_t)&haunting_hop_entry - next);
+            break;
+        }
+        case SH4_OPERAND_HAUNTING_AWAY_CALL: {
+            uintptr_t next = image_base() + site->rva + 4u;
+            imm = (uint32_t)((uintptr_t)&haunting_away - next);
+            break;
+        }
         case SH4_OPERAND_KNOCK_WIDTH_CALL: {
             uintptr_t next = image_base() + site->rva + 4u;
             imm = (uint32_t)((uintptr_t)&knock_width - next);
@@ -1607,8 +2232,19 @@ void patch_bind_operands(Sh4Site *sites, int count, int rate)
         case SH4_OPERAND_HP_MID_WRAP:
             imm = (uint32_t)((24 * rate + 15) / 30);
             break;
-        default:
-            continue;
+        default: {
+            const void *rel = stub_rel(site->operand);
+            const void *callback = stub_abs(site->operand);
+            constant = rate_constant(site->operand);
+            if (rel != NULL) {
+                imm = (uint32_t)((uintptr_t)rel - (image_base() + site->rva + 4u));
+            } else if (callback != NULL) {
+                imm = (uint32_t)(uintptr_t)callback;
+            } else if (constant == NULL) {
+                continue;
+            }
+            break;
+        }
         }
         if (constant != NULL) {
             put_u32(site->patched, (uint32_t)(uintptr_t)constant);
@@ -1749,6 +2385,28 @@ static const char *knob_name(int knob)
         return "tick_giant_head";
     case SH4_KNOB_TICK_EILEEN:
         return "tick_eileen";
+    case SH4_KNOB_TICK_ENEMY_ROLLS:
+        return "tick_enemy_rolls";
+    case SH4_KNOB_TICK_CRAWLER:
+        return "tick_crawler";
+    case SH4_KNOB_TICK_HAUNTING:
+        return "tick_haunting";
+    case SH4_KNOB_TICK_STREET_SPAWN:
+        return "tick_street_spawn";
+    case SH4_KNOB_TICK_WANDERER:
+        return "tick_wanderer";
+    case SH4_KNOB_TICK_OBJECTS:
+        return "tick_objects";
+    case SH4_KNOB_TICK_EFFECTS:
+        return "tick_effects";
+    case SH4_KNOB_TICK_CROSSFADE:
+        return "tick_crossfade";
+    case SH4_KNOB_TICK_RUMBLE:
+        return "tick_rumble";
+    case SH4_KNOB_TICK_APPROACH:
+        return "tick_approach";
+    case SH4_KNOB_TICK_EILEEN_POSE:
+        return "tick_eileen_pose";
     default:
         return "none";
     }

@@ -40,7 +40,7 @@ Measured on 2026-12-03 (`docs/validation/11-eileen-2026-12-04.md`): she changes 
 often and walks 1.58 times as fast at 60 Hz, then stands and waits for Henry, so she covers the same
 distance. `[tick] eileen` runs her decisions on 30 ticks a second; her top speed, turning and
 regeneration are then the same at both rates. Foot placement, arm and head turn
-belong to the drawing and are still per tick.
+belong to the drawing. The feet and the head are in `[tick] eileen_pose` (built, not tested); the arm is still per tick.
 
 `0x4ED000` is another character built from the same parts (`0x441AE0`, `0x43E670`), models
 `0xF000F060`…; same speed, ramp (`0x4EC130`) and turn (`0x4EC610`) arithmetic. Who it is has not been
@@ -51,6 +51,9 @@ identified.
 `0x4215D0() < p` while a state lasts, as in the ghosts, wall enemies and slugs that are already fixed.
 At 60 Hz the event comes twice as often per second. The same DLL wrapper (`rand × rate/30`) fits every
 row but the one marked.
+
+**Built 2026-12-04 as `[tick] enemy_rolls`** (`0x47564D` is in `[tick] crawler`), not tested in game:
+`docs/validation/11-enemy-rolls-2026-12-04.md`.
 
 | `CALL` | Function (state table) | p | What it starts |
 |---|---|---|---|
@@ -78,8 +81,8 @@ when a state starts look the same in the list and are fine (checked and dropped:
 
 | Where | Step | What |
 |---|---|---|
-| `0x47581D`…`0x475855`, `0x475B18`…`0x475B50` (`0x4755E0`, `0x475900`) | `+0x60` ± 0.05, 0…0.7 | the ramp noted as open since 0.5.2. Same shape as the slugs' tail factor; callback `0x476170` |
-| `0x48A443` (`0x48A370`, slugs) | −0.05 | not identified |
+| `0x47581D`…`0x475855`, `0x475B18`…`0x475B50` (`0x4755E0`, `0x475900`) | `+0x60` ± 0.05, 0…0.7 | the follow factor of the body chain `0x475BC0`, as the slugs' tail; callback `0x476170`. Built as `[tick] crawler` with the two turns per tick (`0x475766`, `0x475A5E`), not tested in game |
+| `0x48A443` (`0x48A370`, slugs) | −0.05 | a trail point for every 0.05 of distance moved. No action |
 | `0x480E68`, `0x474C12`, `0x474C7F`, `0x4AA1B4` | slerp with a constant 0.3–0.7 | smoothing towards a target; differences last a few ticks |
 
 ## 4. Scenery and menus
@@ -95,9 +98,50 @@ when a state starts look the same in the list and are fine (checked and dropped:
 | `0x463F90`, `0x464060`, `0x4651C0` | `0x00FD0B90` − 0.01 / + 0.005 | used by the slugs and many other enemies, not identified |
 | `0x53859C` (`0x537C30`) | × 0.998 | Henry's breathing (known, `TICK-RATE.md` §5.2) |
 
-## 5. Order of work
+## 5. Objects timed by a tick counter (2026-12-04)
+
+A subagent read the update callbacks of scenery and objects (`0x4D0000`–`0x546000`, `0x54B000`–`0x560000`), because
+`idioms.py` had missed the rattling windows. It found 105 callbacks, about 70 of them installed only from
+data, and read about 80. The bytes of the patch places below and the code around most of them were
+checked against the exe afterwards. World and scene come from the subagent's reading of the spawn data; only
+the rows with a session have been seen alive by the recorder. **Built the same day, not compared in the game:**
+`docs/validation/11-coverage-2026-12-04.md`, keys `wanderer`, `street_spawn`, `objects` and `effects`.
+No damage or hit window was found.
+
+| Callback | What | Where | Per tick | 30 / 60 Hz | Fix |
+|---|---|---|---|---|---|
+| `0x4E0680` | a wandering character with dialogue, not identified | world 3 scene 20, first visit | wait `0x4E0133`, turn `0x4E02BB`, 2.5 units a tick `0x4E03CE` | waits 5–10 / 2.5–5 s, walks 75 / 150 units/s with the clip at stock speed | `0x4E06A6` (`FF 17 83 C4 08`) → `CALL` stub: on held ticks with state < 5 return 1 (`RET 8`). Not at the entry: it runs the clip step `0x4CDA90` |
+| `0x54E1A0`, `0x550B10` | spawners of the street cars and pedestrians | the window in room 302 | `0x54E1CC`, `0x54E22E`, `0x550C27` | up to twice as many per second, less where a cap holds | wrapper as in `[tick] street`, at the pushes `0x54BA5B` and `0x54BA7F`; hold only when the state is not 0 (the installer calls the car spawner once itself) |
+| `0x4DD550` | two parts of a travelling object, probably lift doors | world 5 scene 12 | the speed uses 1/fps, the position does not: `0x4DD911`, `0x4DD9BA` | about 1.7 / 1.2 s | both instructions → speed × 30/rate |
+| `0x4D56A0` (from `0x4D5830`) | model `0xF000F016` drifts 500 units | world 1 scenes 1 and 2, first visit | 0.5 a tick, × 1.01 each tick | about 8 / 4 s | `CALL` at `0x4D5857` → stub that returns 0 on held ticks |
+| `0x4EA710` | rotating object, possibly a searchlight | world 4 | largest turn per call to `0x4656E0`: `0x4E9DAF`, `0x4EA0EE` (1.875°), `0x4EA02D` (2.8125°) | 56 and 84 / 112 and 169 °/s | the three `PUSH imm32` × 30/rate |
+| `0x4DBC90` | turns about one axis | world 5 scene 17 | 10° a tick, `0x4DBCAC` | 300 / 600 °/s | operand → DLL float |
+| `0x4E58B0` | fades out during an event | world 8 scenes 2, 4, 5, 6, 10 | 0.025 a tick, `0x4E5A12` | 1.33 / 0.67 s | operand → DLL float |
+| `0x4E7270` (section 4) | waits, then moves 8800 units | world 11 scenes 1–5 | `0x4E7343`, `0x4E7383`, `0x4E73B5` | moves in 2.9 / 1.5 s, the wait halves | wrapper at the push `0x4E74AD`, hold when the state is not 0 |
+| `0x4E28E0` | blinking model (counter, draw `0x4E2900`) | world 6 scene 14 (`local/hunt/2026-12-03_210843`) | `INC` at `0x4E28EE` | 7.5 / 15 a second | hold at the entry |
+| `0x4E3D20` | 22 or more objects that slide 215 units | world 7 scene 32 (`local/hunt/2026-12-03_233140`) | 40 units a tick, `0x4E3D83`, `0x4E3DB4` | 0.20 / 0.10 s | hold at the entry |
+| `0x4E7B30` | a screen fade through `0x5659A0` | world 10 scene 1 | + 4 to 128, `0x4E7B3D` | 1.07 / 0.53 s | step 2 at 60 Hz |
+| `0x4DF9C0`, `0x4E3330`, `0x4E3790` | sign of a camera shake | world 3 scene 7, world 7 scenes 13 and 14 | flips each tick | shakes at 15 / 30 Hz; length and size are right | low value |
+
+Not entity callbacks:
+
+- **Gamepad vibration** (`[tick] rumble`): `0x4F81B0` runs each tick and `0x4F80D0` takes one from the duration of the current step
+  (`0x4F81A0`), so a rumble should last half as long at 60 Hz. The code that fills the
+  patterns (`0x4F7DC0`, from the table `0x62FF50`) copies them as they are. Nobody has felt it yet.
+- The player eased 20 % a tick to a fixed spot (`0x5424F0`, `[tick] approach`) and the interaction eye's closing
+  animation (`0x4F4D1E`, `[tick] effects`). Left out: the street lamp flicker (`0x54DAF0`) and an image offset that
+  halves per tick (`0x4F9BB0`).
+- Not read in full (most call `1/fps`, see the validation file): `0x42F320`, `0x4305C0`, `0x430A70`, `0x431220`, `0x432740`, `0x4378C0`, `0x43BA60`, `0x44B3B0`, `0x44BDD0`,
+  `0x571130` (installed from data, outside the modules above).
+
+What `idioms.py` cannot see: integer waits, steps that go through the angle wrap `0x421440`, and the largest
+step given to `0x4656E0`.
+
+## 6. Order of work
 
 1. Eileen (section 1): done.
 2. `0x4ED000` and the scene `0x44B110`, if they turn out to matter: they use the same mover.
-3. The dice rolls (section 2) in one key, because they share one wrapper and one explanation.
-4. The `0x476170` enemy together with its roll, as the slugs were done.
+3. The dice rolls (section 2) in one key, because they share one wrapper and one explanation: built, to be
+   tested.
+4. The `0x476170` enemy together with its roll, as the slugs were done: built, to be tested.
+5. The other hauntings, section 5, the clip crossfade and most of section 4: built, to be tested.
