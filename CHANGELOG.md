@@ -1,5 +1,39 @@
 # Changelog
 
+## [0.7.0] - 2026-12-04
+
+The eleven new `[tick]` keys below are on in the shipped ini although they have had little testing in game: versions before
+1.0.0 are experimental. Each can be turned off on its own.
+
+### Added
+
+- `[tick] enemy_rolls` (new sites `tick-enemy-roll-*`; `docs/validation/11-enemy-rolls-2026-12-04.md`): 23 more dice rolls that enemies make
+  on every frame, which come up twice as often per second at 60 Hz, keep their 30 Hz chance per
+  second. Read from the code; played with for 1.5 hours at 60 Hz without a crash, not compared with 30 Hz.
+- `[tick] crawler` (new sites `tick-crawler-*`; same file): a crawling enemy built like the slugs
+  (update `0x476170`, world 2) pauses, turns and moves its tail at the 30 Hz speed. Not yet compared in
+  game.
+- `[tick] haunting` (new sites `tick-haunting-*`; `docs/validation/11-haunting-2026-12-04.md`): the hauntings in
+  room 302 count their age in frames, so at 60 Hz they faded by themselves in half the time, and 30 seconds
+  away were enough for a new one instead of 60. Both are now counted as at 30 Hz. The rattling
+  windows (`0x54AC50`) moved and sounded twice as fast; they now step 30 times a second. The telephone, clock,
+  dolls, television, picture, sofa and the flesh in the fridge counted frames too, and the figure's
+  special movements were cut off after one frame at 60 Hz. The age is measured right at 60 Hz (30 a second); the
+  rest is not yet compared in game.
+- Eight more `[tick]` keys (`docs/validation/11-coverage-2026-12-04.md`), read from the code and not yet compared in game:
+  `street_spawn` (how often cars and pedestrians appear outside the window), `wanderer` (a wandering character in
+  world 3), `objects` (nine moving scenery objects), `effects` (camera shakes, a fade, the closing eye, an overlay),
+  `crossfade` (blends between two animations, for every character), `rumble` (gamepad vibration), `approach` (Henry
+  moved and turned to an interaction) and `eileen_pose` (her head and feet).
+- Tick hunt: the recorder logs the hauntings in room 302 once a second, and the report shows how fast they age.
+
+### Fixed
+
+- Eileen read the texts written in blood in the forest world faster than the text followed: at 60 Hz the text ran at half
+  speed. `[tick] dialogue` and the new `[tick] eileen` of 0.6.0 both corrected the same counter. `dialogue` now
+  leaves it to `eileen` when both are on (`docs/validation/11-eileen-voice-2026-12-04.md`).
+- Tick hunt: the report showed objects with a rounded rotation as turning.
+
 ## [0.6.0] - 2026-12-04
 
 ### Added

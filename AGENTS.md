@@ -121,14 +121,17 @@ What 0.1.0 contains (each item has its evidence in `docs/validation/`):
   (`docs/validation/11-spring-2026-12-02.md`); `[fixes] load_memory`, the stock leak of 333 KB per load
   in `0x414A00` (`docs/validation/11-load-memory-2026-12-03.md`); developer `[dev] quicksave_menu` and
   `quickload` (F5 and F9 in the owner's ini); the tick hunt tools (`docs/architecture/TICK-HUNT.md`).
+- **0.7.0**: `dialogue` is left to `eileen` when both are on (Eileen's blood texts in world 3 ran at half speed at 60 Hz, a 0.6.0
+  regression; owner-verified, `docs/validation/11-eileen-voice-2026-12-04.md`). Eleven new `[tick]` keys, on in the shipped ini but
+  **not owner-verified** (the owner's decision, see Rules): `enemy_rolls`, `crawler`, `haunting`, `street_spawn`, `wanderer`,
+  `objects`, `effects`, `crossfade`, `rumble`, `approach`, `eileen_pose`
+  (`11-enemy-rolls-2026-12-04.md`, `11-haunting-2026-12-04.md`, `11-coverage-2026-12-04.md`).
 - **Interpolation prototype** (item 07, `[interp]`, off): D3D8 record/replay with a VS-constant
   blend. Superseded by strategy A for the release; kept for research
   (`docs/architecture/INTERPOLATION.md`).
 
-Open (`docs/re/TICK-RATE.md` §5.1, `docs/re/OPEN-QUESTIONS.md`): about 20 enemy rolls per tick (`docs/re/TICK-IDIOMS.md`), Eileen's head
-turn and foot placement, the window-look
-schedule (Q23; the knock jolt is fixed by `[tick] knock`), loading videos, the `0x534620` speed-burst gate, route time delta (Q17), the clip
-crossfade, the dogs' turn step `0x48D560` and state 19 jitter, OTSMod's own camera. Gamepad behaviour after the mouse changes is untested.
+Open (`docs/re/TICK-RATE.md` §5.1, `docs/re/OPEN-QUESTIONS.md`): the owner's test of the eleven new keys of 0.7.0, the window-look
+schedule (Q23; the knock jolt is fixed by `[tick] knock`), loading videos, the `0x534620` speed-burst gate, route time delta (Q17), the dogs' turn step `0x48D560` and state 19 jitter, OTSMod's own camera. Gamepad behaviour after the mouse changes is untested.
 
 ## Environment
 
@@ -205,7 +208,8 @@ Offsets below are virtual addresses in that build.
   immediate at `0x403169` (or write the global after init), not from `DllMain`.
 * New behaviour is **off by default in code**: a missing ini key is off. One ini key per knob, so
   an A/B run changes exactly one thing. The shipped `dist-files/sh4_60fps.ini` turns on only what
-  the owner has verified in game; a new fix joins it after that.
+  the owner has verified in game; a new fix joins it after that. Until 1.0.0 the owner may ship fixes
+  that are not fully tested (decided 2026-12-04 for 0.7.0); the ini, README and release notes then say so.
 * The release runs the simulation at 60 Hz (strategy A). Each change keeps the stock 30 Hz
   behaviour reachable (F7, or the key off) and must keep gameplay timing at its 30 Hz values.
 * A community claim is a lead, not a fact: give it a URL and a date in `docs/re/PRIOR-ART.md`, and
@@ -221,7 +225,7 @@ Offsets below are virtual addresses in that build.
 ## Commands
 
 ```powershell
-python tools\verify-sites.py                  # 169/169 sites ok on the installed build
+python tools\verify-sites.py                  # 280/280 sites ok on the installed build
 python tools\verify-sites.py --search         # locate the same sites by signature
 python tools\verify-sites.py --json           # machine-readable, for scripts
 
