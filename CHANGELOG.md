@@ -1,9 +1,10 @@
 # Changelog
 
-## [Unreleased]
+## [0.8.0] - 2026-12-05
 
-A second round through the game's code (`docs/validation/12-second-round-2026-12-05.md`). Apart from the water wheel and the torch, which
-are tested, the changes below come from the code and have not been compared in game. They are on in the shipped ini; each key can be turned off on its own.
+A second round through the game's code (`docs/validation/12-second-round-2026-12-05.md`). The water wheel, the torch, the first-person turn to a
+chest and the ghosts' attack rate are tested in game; the rest comes from the code and has not been compared in game. The new keys are on in the
+shipped ini; each can be turned off on its own.
 
 ### Added
 
