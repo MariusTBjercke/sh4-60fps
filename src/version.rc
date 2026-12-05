@@ -1,8 +1,8 @@
 #include <windows.h>
 
 VS_VERSION_INFO VERSIONINFO
- FILEVERSION 0,8,0,0
- PRODUCTVERSION 0,8,0,0
+ FILEVERSION 0,8,1,0
+ PRODUCTVERSION 0,8,1,0
  FILEFLAGSMASK 0x3FL
  FILEFLAGS 0x0L
  FILEOS 0x40004L
@@ -15,11 +15,11 @@ BEGIN
         BEGIN
             VALUE "CompanyName", "sh4-60fps"
             VALUE "FileDescription", "Silent Hill 4 frame-rate research DLL"
-            VALUE "FileVersion", "0.8.0.0"
+            VALUE "FileVersion", "0.8.1.0"
             VALUE "InternalName", "sh4_60fps"
             VALUE "OriginalFilename", "d3d8.dll"
             VALUE "ProductName", "sh4-60fps"
-            VALUE "ProductVersion", "0.8.0.0"
+            VALUE "ProductVersion", "0.8.1.0"
         END
     END
     BLOCK "VarFileInfo"

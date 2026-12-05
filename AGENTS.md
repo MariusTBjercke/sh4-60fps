@@ -132,6 +132,9 @@ What 0.1.0 contains (each item has its evidence in `docs/validation/`):
   the last fight `0x44B110`, the world 2 follower `0x4ED000`), `grab`, `medallion`, `dogs`, `look_at`, `camera`, `henry`, `play_time`; more under
   `enemy_rolls`, `screen_fade`, `effects`, `objects` and `hp_bar`. Developer quick load while Henry dies, after the death, at the title and in
   the load list (owner-verified, `12-quickload-death-2026-12-05.md`).
+- **0.8.1** (owner-verified): `[tick] walkers` no longer crashes the start of the last fight at 60 Hz (Eileen's first tick was held;
+  `12-finale-crash-2026-12-05.md`); the last fight played at 60 and 30 Hz with her walk at the same timing (`12-last-fight-2026-12-05.md`);
+  Walter's per-tick stop roll `0x4A250B` under `enemy_rolls`.
 - **Interpolation prototype** (item 07, `[interp]`, off): D3D8 record/replay with a VS-constant
   blend. Superseded by strategy A for the release; kept for research
   (`docs/architecture/INTERPOLATION.md`).

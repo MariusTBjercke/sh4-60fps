@@ -1,6 +1,9 @@
 # Changelog
 
-## [Unreleased]
+## [0.8.1] - 2026-12-05
+
+A fix for a crash at the start of the last fight at 60 Hz. The owner has now played the game through to its end at 60 Hz, and the last fight
+at both 60 and 30 Hz (`docs/validation/12-last-fight-2026-12-05.md`).
 
 ### Fixed
 
@@ -10,7 +13,7 @@
 ### Changed
 
 - `[tick] enemy_rolls`: Walter stopped on his walk twice as often at 60 Hz (one more roll, `0x4A250B`). Found in a pass through the last fight
-  (`docs/validation/12-final-fight-2026-12-05.md`); not tested in game.
+  (`docs/validation/12-final-fight-2026-12-05.md`). On in the owner's play of the fight; the roll itself was not measured.
 - Developer quick load: Shift + key at the title before any save is known now says "load a save first"; the old message was cut off. The
   on-screen font has `;` and `'`, and `p` and `q` sit on the line like the other small letters.
 
