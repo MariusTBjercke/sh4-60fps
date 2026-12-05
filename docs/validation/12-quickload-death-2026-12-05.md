@@ -42,7 +42,8 @@ After the game's own exit the DLL writes nothing until the title: the load goes 
 direct load relies on the main loop's teardown, and the game-over exit is a different path that has not been compared with it.
 
 Shift + key needs the card directory's latest slot (`0x0107C1A4`) to be a used slot; after a fresh start at the title it may not be read yet,
-and the key says so ("no latest save; the key alone opens the list").
+and the key says so ("Quick load refused: load a save first"; the log adds that the key alone opens the list). The first
+version said "no latest save; the key alone opens the list", which was cut at 63 characters and showed the `;` as `?` (owner, 2026-12-05).
 
 ## To test
 

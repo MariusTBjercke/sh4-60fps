@@ -796,7 +796,9 @@ static int quickload_key_outside_play(int shift)
     if (shift) {
         slot = rd(VA_CARD_DIR + 4u);
         if (!slot_used(slot)) {
-            quickload_refuse("no latest save; the key alone opens the list");
+            log_line(0, "quickload: no latest save in the card directory (slot %d); the key alone opens "
+                        "the load list", slot);
+            quickload_refuse("load a save first");
             return 1;
         }
     }
@@ -862,7 +864,7 @@ static void quickload_key(void)
         int slot = rd(VA_CARD_DIR + 4u);
         why = blocked_reason();
         if (why == NULL && !slot_used(slot)) {
-            why = "no latest save in the card directory";
+            why = "no latest save yet";
         }
         if (why != NULL) {
             char text[64];
