@@ -256,7 +256,7 @@ and `tools/verify-sites.py --search` finds it.
 | 9 | `0x4116BB` | no-op | QPF-failure fallback, never executed with a working QPF | under `legacy_130`, left off; §2.1 |
 | 10 | `0x534590`, `0x534620` | pending | the 2 true delta readers need a local 1/60 | needs a DLL-owned 1/60 float and an operand patch; exact bytes TBD |
 | 11 | `0x518E30` case 3 | pending | the 5 seconds→ticks reads need a local 1/60 | state-4 fade/loader; exact patch TBD |
-| 12 | tick-counted side effects | pending | `0x537C30` `*0.998` per tick, `0x53A8D0` trigger-per-positive-tick, `0x4D3E40` delay counters, `0x4EC610` 30-tick window and ±0.05 ramp | each needs its own policy; §3 |
+| 12 | tick-counted side effects | pending | `0x537C30` `*0.998` per tick, `0x53A8D0` (the item wear it triggers uses 1/fps; its floor of 0.01 per tick is `[tick] medallion`), `0x4D3E40` delay counters, `0x4EC610` 30-tick window and ±0.05 ramp | each needs its own policy; §3 |
 | 13 | RNG | policy | per-tick LCG draws double and diverge | advance the LCG per tick index, or gate the draws; design pending |
 | 14 | window-look counter | pending | `0x010A5880++` vs random `0x5A..0xF0` threshold; the shake schedule runs 2× | crash is fixed by #3; this is the visual rate |
 | 15 | `0x527975` | `81 F9 80 00 00 00` → `81 F9 00 01 00 00` | scene-boot stage 2 hold `CMP ECX,0x80` → `0x100` (4.27 s kept at 60 Hz) | state 3 loader; safe at 30 Hz only if gated |

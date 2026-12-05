@@ -36,7 +36,7 @@ also happens at 30 Hz, then open an issue on GitHub
 what happened and where. A save from just before it helps most.
 
 Known issues (60 Hz):
-- The settings that are new in 0.7.0 (enemy_rolls to eileen_pose in the ini)
+- The settings that are new in 0.7.0 and 0.8.0 (enemy_rolls to play_time in the ini)
   have had little testing in game. If something looks wrong, check with F7 and
   set the one that fits to 0.
 - The game draws its random numbers per tick, so random events can roll

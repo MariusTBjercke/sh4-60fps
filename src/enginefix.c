@@ -67,6 +67,14 @@ typedef struct KnobState {
     int rumble; /* gamepad vibration lasts as long as at 30 Hz */
     int approach; /* Henry is moved and turned to an interaction as at 30 Hz */
     int eileen_pose; /* Eileen's head and feet move as at 30 Hz */
+    int dogs; /* see tick_dogs in ini.h */
+    int grab; /* see tick_grab in ini.h */
+    int medallion; /* see tick_medallion in ini.h */
+    int look_at; /* see tick_look_at in ini.h */
+    int camera; /* see tick_camera in ini.h */
+    int henry; /* see tick_henry in ini.h */
+    int walkers; /* see tick_walkers in ini.h */
+    int play_time; /* see tick_play_time in ini.h */
     int eileen;       /* Eileen walks, turns, waits and recovers as at 30 Hz */
     int voice_sync;   /* subtitles synced to a voice follow its real play position */
     int candle;       /* the place-candle action places it once (0x540110) */
@@ -176,6 +184,22 @@ static int site_enabled(const Sh4Site *site, const KnobState *knobs)
         return knobs->approach;
     case SH4_KNOB_TICK_EILEEN_POSE:
         return knobs->eileen_pose;
+    case SH4_KNOB_TICK_DOGS:
+        return knobs->dogs;
+    case SH4_KNOB_TICK_GRAB:
+        return knobs->grab;
+    case SH4_KNOB_TICK_MEDALLION:
+        return knobs->medallion;
+    case SH4_KNOB_TICK_LOOK_AT:
+        return knobs->look_at;
+    case SH4_KNOB_TICK_CAMERA:
+        return knobs->camera;
+    case SH4_KNOB_TICK_HENRY:
+        return knobs->henry;
+    case SH4_KNOB_TICK_WALKERS:
+        return knobs->walkers;
+    case SH4_KNOB_TICK_PLAY_TIME:
+        return knobs->play_time;
     case SH4_KNOB_TICK_EILEEN:
         return knobs->eileen;
     case SH4_KNOB_TICK_VOICE_SYNC:
@@ -288,7 +312,14 @@ static void resolve_knobs(const Sh4Config *config, KnobState *knobs, int *effect
             config->tick_crossfade ||
             config->tick_rumble ||
             config->tick_approach ||
-            config->tick_eileen_pose) {
+            config->tick_eileen_pose || config->tick_dogs ||
+            config->tick_grab ||
+            config->tick_medallion ||
+            config->tick_look_at ||
+            config->tick_camera ||
+            config->tick_henry ||
+            config->tick_walkers ||
+            config->tick_play_time) {
             log_warn("knobs: [tick] keys ignored at present_fps=30");
         }
         log_line(0, "knobs: present_fps=30 -> stock clock (window fix=%d, dev skip_intro=%d)",
@@ -340,6 +371,14 @@ static void resolve_knobs(const Sh4Config *config, KnobState *knobs, int *effect
     knobs->rumble = (knobs->fps_global && config->tick_rumble) ? 1 : 0;
     knobs->approach = (knobs->fps_global && config->tick_approach) ? 1 : 0;
     knobs->eileen_pose = (knobs->fps_global && config->tick_eileen_pose) ? 1 : 0;
+    knobs->dogs = (knobs->fps_global && config->tick_dogs) ? 1 : 0;
+    knobs->grab = (knobs->fps_global && config->tick_grab) ? 1 : 0;
+    knobs->medallion = (knobs->fps_global && config->tick_medallion) ? 1 : 0;
+    knobs->look_at = (knobs->fps_global && config->tick_look_at) ? 1 : 0;
+    knobs->camera = (knobs->fps_global && config->tick_camera) ? 1 : 0;
+    knobs->henry = (knobs->fps_global && config->tick_henry) ? 1 : 0;
+    knobs->walkers = (knobs->fps_global && config->tick_walkers) ? 1 : 0;
+    knobs->play_time = (knobs->fps_global && config->tick_play_time) ? 1 : 0;
     knobs->eileen = (knobs->fps_global && config->tick_eileen) ? 1 : 0;
     knobs->voice_sync = (knobs->fps_global && config->tick_voice_sync) ? 1 : 0;
     knobs->mouse = (knobs->fps_global && config->tick_mouse) ? 1 : 0;
@@ -364,6 +403,9 @@ static void resolve_knobs(const Sh4Config *config, KnobState *knobs, int *effect
              knobs->rumble,
              knobs->approach,
              knobs->eileen_pose);
+    log_line(0, "knobs: tick (0.8): dogs=%d grab=%d medallion=%d look_at=%d camera=%d henry=%d walkers=%d play_time=%d",
+             knobs->dogs, knobs->grab, knobs->medallion, knobs->look_at, knobs->camera, knobs->henry,
+             knobs->walkers, knobs->play_time);
     if (config->tick_clip_time && !knobs->anim) {
         log_warn("knobs: [tick] clip_time=1 ignored because anim_fps is not 60 (clip frames are "
                  "only 1/30 s with the animation timebase fix)");
@@ -494,6 +536,9 @@ static void on_process_attach(HINSTANCE instance)
              config.tick_rumble,
              config.tick_approach,
              config.tick_eileen_pose);
+    log_line(0, "ini: tick (0.8): dogs=%d grab=%d medallion=%d look_at=%d camera=%d henry=%d walkers=%d play_time=%d",
+             config.tick_dogs, config.tick_grab, config.tick_medallion, config.tick_look_at, config.tick_camera, config.tick_henry,
+             config.tick_walkers, config.tick_play_time);
     log_line(0, "ini: interp.camera=%d interp.actors=%d interp.replay=%d interp.blend=%d "
                 "interp.redraw_targets=%d telemetry.csv=%d "
                 "telemetry.flush_frames=%d telemetry.census=%d",

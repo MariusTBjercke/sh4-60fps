@@ -68,7 +68,7 @@ The developer sections (`[debug]`, `[interp]`, `[telemetry]`, more `[keys]`) are
 
 ## Known issues
 
-- The eleven `[tick]` keys that are new in 0.7.0 (`enemy_rolls` to `eileen_pose` in the ini) come from
+- The `[tick]` keys that are new in 0.7.0 and 0.8.0 (`enemy_rolls` to `play_time` in the ini) come from
   reading the game's code and have had little testing in game. If something looks wrong, check it with
   F7, and set the key that fits to 0.
 - The game draws random numbers per tick, so at 60 Hz random events can roll twice as often. The rolls

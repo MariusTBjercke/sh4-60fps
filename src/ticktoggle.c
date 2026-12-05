@@ -539,6 +539,8 @@ static int switchable(const Sh4Site *site)
     case SH4_KNOB_TICK_MOVE:
     case SH4_KNOB_TICK_KNOCK:
     case SH4_KNOB_TICK_DOG_ATTACK:
+    case SH4_KNOB_TICK_MEDALLION:
+    case SH4_KNOB_TICK_HENRY:
         return 1;
     default:
         return 0; /* the window-view fix is safe at both rates and stays on; the street
@@ -763,6 +765,7 @@ static DWORD WINAPI toggle_thread(LPVOID parameter)
                 g_user_fast = g_fast; /* nothing changed */
                 osd_show("60/30 Hz switch failed (see sh4_60fps.log)", 1);
             }
+            patch_set_play_rate(g_user_fast ? 60 : 30);
         }
         was_down = down;
         if (g_menus) {

@@ -158,6 +158,14 @@ void ini_defaults(Sh4Config *config)
     config->tick_rumble = 0;
     config->tick_approach = 0;
     config->tick_eileen_pose = 0;
+    config->tick_dogs = 0;
+    config->tick_grab = 0;
+    config->tick_medallion = 0;
+    config->tick_look_at = 0;
+    config->tick_camera = 0;
+    config->tick_henry = 0;
+    config->tick_walkers = 0;
+    config->tick_play_time = 0;
     config->tick_eileen = 0;
     config->tick_screen_fade = 0;
     config->tick_mouse = 0;
@@ -368,6 +376,38 @@ static void apply_key(Sh4Config *config, const char *section, const char *key,
         }
         if (_stricmp(key, "approach") == 0) {
             set_int(&config->tick_approach, value, 0, 1, section, key, line);
+            return;
+        }
+        if (_stricmp(key, "dogs") == 0) {
+            set_int(&config->tick_dogs, value, 0, 1, section, key, line);
+            return;
+        }
+        if (_stricmp(key, "grab") == 0) {
+            set_int(&config->tick_grab, value, 0, 1, section, key, line);
+            return;
+        }
+        if (_stricmp(key, "medallion") == 0) {
+            set_int(&config->tick_medallion, value, 0, 1, section, key, line);
+            return;
+        }
+        if (_stricmp(key, "look_at") == 0) {
+            set_int(&config->tick_look_at, value, 0, 1, section, key, line);
+            return;
+        }
+        if (_stricmp(key, "camera") == 0) {
+            set_int(&config->tick_camera, value, 0, 1, section, key, line);
+            return;
+        }
+        if (_stricmp(key, "henry") == 0) {
+            set_int(&config->tick_henry, value, 0, 1, section, key, line);
+            return;
+        }
+        if (_stricmp(key, "walkers") == 0) {
+            set_int(&config->tick_walkers, value, 0, 1, section, key, line);
+            return;
+        }
+        if (_stricmp(key, "play_time") == 0) {
+            set_int(&config->tick_play_time, value, 0, 1, section, key, line);
             return;
         }
         if (_stricmp(key, "eileen_pose") == 0) {

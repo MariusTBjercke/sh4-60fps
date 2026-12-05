@@ -87,6 +87,14 @@ KNOBS = {
     "tick_rumble": "SH4_KNOB_TICK_RUMBLE",
     "tick_approach": "SH4_KNOB_TICK_APPROACH",
     "tick_eileen_pose": "SH4_KNOB_TICK_EILEEN_POSE",
+    "tick_dogs": "SH4_KNOB_TICK_DOGS",
+    "tick_grab": "SH4_KNOB_TICK_GRAB",
+    "tick_medallion": "SH4_KNOB_TICK_MEDALLION",
+    "tick_look_at": "SH4_KNOB_TICK_LOOK_AT",
+    "tick_camera": "SH4_KNOB_TICK_CAMERA",
+    "tick_henry": "SH4_KNOB_TICK_HENRY",
+    "tick_walkers": "SH4_KNOB_TICK_WALKERS",
+    "tick_play_time": "SH4_KNOB_TICK_PLAY_TIME",
 }
 KNOB_ENUM = (
     "typedef enum Sh4Knob {\n"
@@ -145,7 +153,15 @@ KNOB_ENUM = (
     "    SH4_KNOB_TICK_RUMBLE = 52,\n"
     "    SH4_KNOB_TICK_APPROACH = 53,\n"
     "    SH4_KNOB_TICK_EILEEN_POSE = 54,\n"
-    "    SH4_KNOB_COUNT = 55\n"
+    "    SH4_KNOB_TICK_DOGS = 55,\n"
+    "    SH4_KNOB_TICK_GRAB = 56,\n"
+    "    SH4_KNOB_TICK_MEDALLION = 57,\n"
+    "    SH4_KNOB_TICK_LOOK_AT = 58,\n"
+    "    SH4_KNOB_TICK_CAMERA = 59,\n"
+    "    SH4_KNOB_TICK_HENRY = 60,\n"
+    "    SH4_KNOB_TICK_WALKERS = 61,\n"
+    "    SH4_KNOB_TICK_PLAY_TIME = 62,\n"
+    "    SH4_KNOB_COUNT = 63\n"
     "} Sh4Knob;\n"
 )
 # A site with "dll_operand" gets its 4 patched bytes from the DLL at start-up,
@@ -268,6 +284,32 @@ OPERANDS = {
     "flame_tail_30": "SH4_OPERAND_FLAME_TAIL_30",
     "flame_tail_35": "SH4_OPERAND_FLAME_TAIL_35",
     "flame_tail_40": "SH4_OPERAND_FLAME_TAIL_40",
+    "rand_slow_call": "SH4_OPERAND_RAND_SLOW_CALL",
+    "contact_count_call": "SH4_OPERAND_CONTACT_COUNT_CALL",
+    "dog_turn_jmp": "SH4_OPERAND_DOG_TURN_JMP",
+    "dog_weave_run": "SH4_OPERAND_DOG_WEAVE_RUN",
+    "dog_weave_walk": "SH4_OPERAND_DOG_WEAVE_WALK",
+    "dog_stuck_double": "SH4_OPERAND_DOG_STUCK_DOUBLE",
+    "dog_head": "SH4_OPERAND_DOG_HEAD",
+    "dog_head_neg": "SH4_OPERAND_DOG_HEAD_NEG",
+    "dog_step_sound_call": "SH4_OPERAND_DOG_STEP_SOUND_CALL",
+    "medallion_floor": "SH4_OPERAND_MEDALLION_FLOOR",
+    "medallion_floor_imm": "SH4_OPERAND_MEDALLION_FLOOR_IMM",
+    "ease_10": "SH4_OPERAND_EASE_10",
+    "idle_ticks": "SH4_OPERAND_IDLE_TICKS",
+    "breath_decay": "SH4_OPERAND_BREATH_DECAY",
+    "head_keep": "SH4_OPERAND_HEAD_KEEP",
+    "head_share": "SH4_OPERAND_HEAD_SHARE",
+    "gun_flash_call": "SH4_OPERAND_GUN_FLASH_CALL",
+    "walter_flash_call": "SH4_OPERAND_WALTER_FLASH_CALL",
+    "follower_tick_call": "SH4_OPERAND_FOLLOWER_TICK_CALL",
+    "finale_tick_call": "SH4_OPERAND_FINALE_TICK_CALL",
+    "parts_turn_double": "SH4_OPERAND_PARTS_TURN_DOUBLE",
+    "filter_step_call": "SH4_OPERAND_FILTER_STEP_CALL",
+    "figure_fade": "SH4_OPERAND_FIGURE_FADE",
+    "smoke_fade": "SH4_OPERAND_SMOKE_FADE",
+    "fade_set_call": "SH4_OPERAND_FADE_SET_CALL",
+    "play_rate_call": "SH4_OPERAND_PLAY_RATE_CALL",
 }
 OPERAND_ENUM = (
     "typedef enum Sh4Operand {\n"

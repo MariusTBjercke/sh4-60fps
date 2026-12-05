@@ -83,7 +83,7 @@ when a state starts look the same in the list and are fine (checked and dropped:
 |---|---|---|
 | `0x47581D`…`0x475855`, `0x475B18`…`0x475B50` (`0x4755E0`, `0x475900`) | `+0x60` ± 0.05, 0…0.7 | the follow factor of the body chain `0x475BC0`, as the slugs' tail; callback `0x476170`. Built as `[tick] crawler` with the two turns per tick (`0x475766`, `0x475A5E`), not tested in game |
 | `0x48A443` (`0x48A370`, slugs) | −0.05 | a trail point for every 0.05 of distance moved. No action |
-| `0x480E68`, `0x474C12`, `0x474C7F`, `0x4AA1B4` | slerp with a constant 0.3–0.7 | smoothing towards a target; differences last a few ticks |
+| `0x480E68`, `0x474C12`, `0x474C7F`, `0x4AA1B4` | slerp with a constant 0.3–0.7 | read on 2026-12-05: the output is a goal and not the next input, so the rate does not matter. No action |
 
 ## 4. Scenery and menus
 
@@ -137,10 +137,12 @@ Not entity callbacks:
 What `idioms.py` cannot see: integer waits, steps that go through the angle wrap `0x421440`, and the largest
 step given to `0x4656E0`.
 
+**Second round, 2026-12-05:** four subagents read the enemies, the player, the camera, effects and events. What they found, what was dropped and what is left: `docs/validation/12-second-round-2026-12-05.md`. Still only scanned: save and flag code, the collision and drawing code, inventory and notebook (30 Hz menus), about 1100 small functions in `0x4CD000`–`0x4F3FFF`.
+
 ## 6. Order of work
 
 1. Eileen (section 1): done.
-2. `0x4ED000` and the scene `0x44B110`, if they turn out to matter: they use the same mover.
+2. `0x4ED000` and `0x44B110` (Eileen in the last fight): built as `[tick] walkers`, to be tested.
 3. The dice rolls (section 2) in one key, because they share one wrapper and one explanation: built, to be
    tested.
 4. The `0x476170` enemy together with its roll, as the slugs were done: built, to be tested.

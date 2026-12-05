@@ -2,6 +2,26 @@
 
 ## [Unreleased]
 
+A second round through the game's code (`docs/validation/12-second-round-2026-12-05.md`). Apart from the water wheel and the torch, which
+are tested, the changes below come from the code and have not been compared in game. They are on in the shipped ini; each key can be turned off on its own.
+
+### Added
+
+- `[tick] walkers`: Eileen's walk in the last fight and the character that follows Henry in the subway world. Both moved, turned and waited per
+  frame, so at 60 Hz Eileen reached the end of her walk in half the time.
+- `[tick] grab`: shaking off an enemy's grab took more movement at 60 Hz than at 30 Hz.
+- `[tick] medallion`: the least damage the Saint Medallion does to a ghost was doubled at 60 Hz.
+- `[tick] dogs`: dogs turned, weaved and moved their heads twice as fast, gave up a chase too early, and their footsteps were started twice.
+- `[tick] look_at`, `[tick] camera`, `[tick] henry`: the first-person turn to an object, the third-person camera's height, and Henry's idle animation,
+  breathing and head turn at their 30 Hz speed.
+- `[tick] play_time`: the save list showed twice the time played at 60 Hz. The save file is not changed.
+
+### Changed
+
+- `[tick] enemy_rolls`: six more random choices (ghosts that attack or come out of walls, a slug, a flying enemy), a stutter and a contact hit.
+- `[tick] screen_fade`: 17 more fades with a fixed speed per frame.
+- `[tick] effects`: film grain and noise levels, muzzle flashes, a fading figure and smoke. `[tick] objects`: the rotating parts in the last fight. `[tick] hp_bar`: the shake after a hit.
+
 ### Fixed
 
 - The wheel at the bottom of the water prison turned twice as fast at 60 Hz (`[tick] objects`, new sites `tick-objects-wheel-*`;

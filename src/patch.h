@@ -43,3 +43,6 @@ int patch_set(const Sh4Site *site, int patched);
 /* A rate switch (F7, [tick] menus): DLL values that must follow the current
  * rate without re-patching ([tick] scene_speed). */
 void patch_rate_changed(int rate);
+
+/* The rate of the game outside the menus, for the play time ([tick] play_time). */
+void patch_set_play_rate(int rate);

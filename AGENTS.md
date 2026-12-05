@@ -126,12 +126,16 @@ What 0.1.0 contains (each item has its evidence in `docs/validation/`):
   **not owner-verified** (the owner's decision, see Rules): `enemy_rolls`, `crawler`, `haunting`, `street_spawn`, `wanderer`,
   `objects`, `effects`, `crossfade`, `rumble`, `approach`, `eileen_pose`
   (`11-enemy-rolls-2026-12-04.md`, `11-haunting-2026-12-04.md`, `11-coverage-2026-12-04.md`).
+- **After 0.7.0**: the water prison wheel and the torch's flame (owner-verified, `12-water-wheel-2026-12-05.md`, `12-torch-2026-12-05.md`),
+  and a second round through the code (69 sites, **not owner-verified**, `12-second-round-2026-12-05.md`): new keys `walkers` (Eileen's walk in
+  the last fight `0x44B110`, the world 2 follower `0x4ED000`), `grab`, `medallion`, `dogs`, `look_at`, `camera`, `henry`, `play_time`; more under
+  `enemy_rolls`, `screen_fade`, `effects`, `objects` and `hp_bar`.
 - **Interpolation prototype** (item 07, `[interp]`, off): D3D8 record/replay with a VS-constant
   blend. Superseded by strategy A for the release; kept for research
   (`docs/architecture/INTERPOLATION.md`).
 
-Open (`docs/re/TICK-RATE.md` §5.1, `docs/re/OPEN-QUESTIONS.md`): the owner's test of the eleven new keys of 0.7.0, the window-look
-schedule (Q23; the knock jolt is fixed by `[tick] knock`), loading videos, the `0x534620` speed-burst gate, route time delta (Q17), the dogs' turn step `0x48D560` and state 19 jitter, OTSMod's own camera. Gamepad behaviour after the mouse changes is untested.
+Open (`docs/re/TICK-RATE.md` §5.1, `docs/re/OPEN-QUESTIONS.md`): the owner's test of the keys new in 0.7.0 and after it, the window-look
+schedule (Q23; the knock jolt is fixed by `[tick] knock`), loading videos, route time delta (Q17), the dogs' state 19 jitter, OTSMod's own camera. Gamepad behaviour after the mouse changes is untested.
 
 ## Environment
 
@@ -225,7 +229,7 @@ Offsets below are virtual addresses in that build.
 ## Commands
 
 ```powershell
-python tools\verify-sites.py                  # 294/294 sites ok on the installed build
+python tools\verify-sites.py                  # 363/363 sites ok on the installed build
 python tools\verify-sites.py --search         # locate the same sites by signature
 python tools\verify-sites.py --json           # machine-readable, for scripts
 

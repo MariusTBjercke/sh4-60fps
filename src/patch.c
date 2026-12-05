@@ -639,6 +639,118 @@ static __declspec(naked) void rumble_step(void)
     }
 }
 
+/* ---- 2026-12-05: the second round (docs/validation/12-second-round-2026-12-05.md). */
+
+/* [tick] enemy_rolls: a timer that counts down by a random number per tick. */
+static float __cdecl rand_slow(void)
+{
+    return ((Sh4Rand01Fn)(uintptr_t)0x004215D0u)() * g_scene_step;
+}
+
+/* [tick] dogs: 0x48D560 turns the dog (EAX) by the angle on the stack. The stub scales the angle and runs
+ * the first three instructions. No caller reads the argument afterwards. */
+static __declspec(naked) void dog_turn_entry(void)
+{
+    __asm {
+        fld dword ptr [esp + 4]
+        fmul g_scene_step
+        fstp dword ptr [esp + 4]
+        push ebp
+        mov ebp, esp
+        and esp, 0xFFFFFFF0
+        push 0x0048D566
+        ret
+    }
+}
+
+/* [tick] dogs: the footstep starts on a clip frame number. Above 30 Hz the same frame is there on two ticks;
+ * 0x44EC80 keeps the number from before this tick's step at +0x10 of the clip record. */
+typedef int(__cdecl *Sh4DogFrameFn)(void *entity);
+typedef void *(__cdecl *Sh4ClipRecordFn)(void *entity);
+typedef int(__cdecl *Sh4EntitySoundFn)(void *entity, int sound);
+static int __cdecl dog_step_sound(void *entity, int sound)
+{
+    if (*(volatile int32_t *)(uintptr_t)0x005D5248u > 30) {
+        const uint8_t *record = (const uint8_t *)((Sh4ClipRecordFn)(uintptr_t)0x0045B8D0u)(entity);
+        if (record != NULL &&
+            *(const int32_t *)(record + 0x10) == ((Sh4DogFrameFn)(uintptr_t)0x0044E5A0u)(entity)) {
+            return -1;
+        }
+    }
+    return ((Sh4EntitySoundFn)(uintptr_t)0x0046E800u)(entity, sound);
+}
+
+/* [tick] effects: INC EAX; MOV [0x10A4F50],EAX at 0x544730. EAX is not read afterwards. */
+static __declspec(naked) void gun_flash_count(void)
+{
+    __asm {
+        call hold_flag
+        jnz held
+        inc eax
+        mov dword ptr ds:[0x010A4F50], eax
+    held:
+        ret
+    }
+}
+
+/* INC EAX; CMP EAX,3; MOV [ESI+14h],EAX at 0x4AA302; a JLE follows. */
+static __declspec(naked) void walter_flash_count(void)
+{
+    __asm {
+        call hold_flag
+        jnz held
+        inc eax
+        mov dword ptr [esi + 0x14], eax
+    held:
+        cmp eax, 3
+        ret
+    }
+}
+
+/* [tick] enemy_rolls: DEC EAX; TEST EAX,EAX; MOV [EDI+B4h],EAX at 0x4CC9A2; a JNE follows. */
+static __declspec(naked) void contact_count(void)
+{
+    __asm {
+        call hold_flag
+        jnz held
+        dec eax
+        mov dword ptr [edi + 0xB4], eax
+    held:
+        test eax, eax
+        ret
+    }
+}
+
+/* [tick] effects: 0x432FE0 steps the screen filter levels, sets the targets for the next tick and draws
+ * (0x432F60). A held tick only draws. */
+static __declspec(naked) void filter_step(void)
+{
+    __asm {
+        call hold_flag
+        jnz held
+        push 0x00432FE0
+        ret
+    held:
+        push 0x00432F60
+        ret
+    }
+}
+
+/* [tick] play_time: 0x55AE50 only changes EAX. */
+static volatile int32_t g_play_rate = 60;
+static __declspec(naked) void play_rate(void)
+{
+    __asm {
+        mov eax, g_play_rate
+        ret
+    }
+}
+
+void patch_set_play_rate(int rate)
+{
+    g_play_rate = rate > 0 ? rate : 30;
+}
+
 /* Constants per tick, at their stock value at 30 Hz. */
 static volatile float g_spin_step = 0.17453294f;
 static volatile float g_fadeout_step = 0.025f;
@@ -653,6 +765,19 @@ static volatile float g_foot_weight_20 = 0.2f;
 static volatile float g_foot_step = 4.0f;
 static volatile float g_ease_20 = 0.2f;
 static volatile float g_rate_float = 30.0f;
+static volatile float g_dog_weave_run = 20.0f;
+static volatile float g_dog_weave_walk = 4.0f;
+static volatile float g_dog_head = 0.06981317f;
+static volatile float g_dog_head_neg = -0.06981317f;
+static volatile float g_medallion_floor = 0.01f;
+static volatile float g_ease_10 = 0.1f;
+static volatile float g_breath_decay = 0.998f;
+static volatile float g_head_share = 0.16666667f;
+static volatile float g_head_keep = 5.0f;
+static volatile double g_dog_stuck = 20.0;
+static volatile double g_parts_turn = 0.0785;
+static volatile float g_figure_fade = 0.00125f;
+static volatile float g_smoke_fade = 0.985f;
 static volatile float g_flame_follow = 0.5f;
 static volatile float g_flame_tail_30 = 0.3f;
 static volatile float g_flame_tail_35 = 0.35f;
@@ -693,6 +818,19 @@ static void coverage_rate(int rate)
     g_foot_step = 4.0f * k;
     g_ease_20 = rate > 30 ? (float)(1.0 - pow(1.0 - 0.2f, 30.0 / (double)rate)) : 0.2f;
     g_rate_float = rate > 30 ? (float)rate : 30.0f;
+    g_dog_weave_run = 20.0f * k;
+    g_dog_weave_walk = 4.0f * k;
+    g_dog_head = 0.06981317f * k;
+    g_dog_head_neg = -0.06981317f * k;
+    g_medallion_floor = 0.01f * k;
+    g_ease_10 = rate > 30 ? (float)(1.0 - pow(0.9, 30.0 / (double)rate)) : 0.1f;
+    g_breath_decay = rate > 30 ? (float)pow(0.998, 30.0 / (double)rate) : 0.998f;
+    g_head_share = rate > 30 ? (float)(1.0 - pow(5.0 / 6.0, 30.0 / (double)rate)) : 0.16666667f;
+    g_head_keep = rate > 30 ? 1.0f / g_head_share - 1.0f : 5.0f;
+    g_dog_stuck = 20.0 * (double)k;
+    g_parts_turn = 0.0785 * (double)k;
+    g_figure_fade = 0.00125f * k * k;
+    g_smoke_fade = rate > 30 ? (float)pow(0.985, 30.0 / (double)rate) : 0.985f;
     g_flame_follow = 1.0f - trail_share(0.5, rate);
     g_flame_tail_30 = trail_share(0.3, rate);
     g_flame_tail_35 = trail_share(0.35, rate);
@@ -969,6 +1107,104 @@ static void __cdecl eileen_move(uint8_t *work)
     }
     EILEEN_F32(work, 0x190) = speed;
     g_eileen_held = 0;
+}
+
+/* [tick] walkers: two more characters are built from Eileen's parts and have their own update: the one that
+ * follows Henry in world 2 (0x4ED000) and Eileen in the last fight (0x44B110). Both begin a tick by storing
+ * the last position and clearing the speed (0x4EB960, 0x445D50; the work block is in ESI). As for Eileen, a
+ * held tick keeps the speed and direction of the tick before and goes straight to the mover, which gets the
+ * speed x 30/rate (eileen_move). */
+static struct {
+    uint8_t dir[16];
+    float speed, last_speed;
+    int32_t fatigue, ticks;
+    int16_t attack;
+    uint8_t request;
+} g_walker_save;
+
+static int __cdecl walker_hold(uint8_t *work)
+{
+    g_eileen_turn = 0;
+    if (flame_hold()) {
+        memcpy(g_walker_save.dir, work + 0x1C0, 16);
+        g_walker_save.speed = EILEEN_F32(work, 0x190);
+        g_walker_save.last_speed = EILEEN_F32(work, 0x1D0);
+        g_walker_save.fatigue = EILEEN_I32(work, 0x30C);
+        g_walker_save.ticks = EILEEN_I32(work, 0xA4);
+        g_walker_save.attack = EILEEN_I16(work, 0x294);
+        g_walker_save.request = EILEEN_U8(work, 0x212);
+        return 1;
+    }
+    if (*(volatile int32_t *)(uintptr_t)0x005D5248u == 60) {
+        memcpy(g_eileen_dir, work + 0x170, sizeof(g_eileen_dir));
+        g_eileen_turn = 1;
+    }
+    return 0;
+}
+
+static void __cdecl walker_held(uint8_t *work)
+{
+    memcpy(work + 0x1C0, g_walker_save.dir, 16);
+    EILEEN_F32(work, 0x190) = g_walker_save.speed;
+    EILEEN_F32(work, 0x1D0) = g_walker_save.last_speed;
+    EILEEN_I32(work, 0x30C) = g_walker_save.fatigue;
+    EILEEN_I32(work, 0xA4) = g_walker_save.ticks;
+    EILEEN_I16(work, 0x294) = g_walker_save.attack;
+    EILEEN_U8(work, 0x212) = g_walker_save.request;
+}
+
+/* Replaces CALL 0x4EB960 at 0x4ED0A8. EBX = entity, ESI = work. +0x210 (the state on the last full tick) is
+ * 0 only on the tick that creates her. */
+static __declspec(naked) void follower_tick(void)
+{
+    __asm {
+        cmp byte ptr [esi + 0x210], 0
+        je run
+        push esi
+        call walker_hold
+        add esp, 4
+        test eax, eax
+        jnz held
+    run:
+        push 0x004EB960
+        ret
+    held:
+        mov eax, 0x004EB960
+        call eax
+        push esi
+        call walker_held
+        add esp, 4
+        mov dword ptr [esp], 0x004ED143
+        ret
+    }
+}
+
+/* Replaces CALL 0x445D50 at 0x44B1B8. EDI = entity, ESI = work. She walks in states 1 to 3; from state 4 on
+ * an animation moves her, and nothing is held. */
+static __declspec(naked) void finale_tick(void)
+{
+    __asm {
+        mov ax, word ptr [edi + 0x410]
+        dec ax
+        cmp ax, 2
+        ja run
+        push esi
+        call walker_hold
+        add esp, 4
+        test eax, eax
+        jnz held
+    run:
+        push 0x00445D50
+        ret
+    held:
+        mov eax, 0x00445D50
+        call eax
+        push esi
+        call walker_held
+        add esp, 4
+        mov dword ptr [esp], 0x0044B368
+        ret
+    }
 }
 
 /* [tick] spring: 0x4216D0(x*, v*, target, amp, shape, stiff, damp) is a
@@ -1360,6 +1596,30 @@ static __declspec(naked) void fade_speed_ftol(void)
         fstp dword ptr [esp]
         call fade_speed_encode
         add esp, 4
+        ret
+    }
+}
+
+/* Replaces CALL 0x565CB0(target, speed) with a constant speed, a number per tick. 0x565CB0 leaves the speed
+ * in ECX and does not touch EDX. */
+static int32_t __cdecl fade_speed_scaled(int32_t speed)
+{
+    int32_t rate = *(volatile int32_t *)(uintptr_t)0x005D5248u;
+    return rate > 30 ? fade_speed_encode((float)speed * 30.0f / (float)rate) : speed;
+}
+
+static __declspec(naked) void fade_set(void)
+{
+    __asm {
+        push edx
+        push dword ptr [esp + 0x0C]
+        call fade_speed_scaled
+        add esp, 4
+        pop edx
+        mov dword ptr ds:[0x0137F988], eax
+        mov eax, dword ptr [esp + 4]
+        mov dword ptr ds:[0x0137F990], eax
+        mov ecx, dword ptr [esp + 8]
         ret
     }
 }
@@ -1859,6 +2119,28 @@ static const void *stub_rel(Sh4Operand operand)
         return (const void *)&slerp_ease_20;
     case SH4_OPERAND_WATER_WHEEL_CALL:
         return (const void *)&water_wheel_angle;
+    case SH4_OPERAND_RAND_SLOW_CALL:
+        return (const void *)&rand_slow;
+    case SH4_OPERAND_DOG_TURN_JMP:
+        return (const void *)&dog_turn_entry;
+    case SH4_OPERAND_DOG_STEP_SOUND_CALL:
+        return (const void *)&dog_step_sound;
+    case SH4_OPERAND_GUN_FLASH_CALL:
+        return (const void *)&gun_flash_count;
+    case SH4_OPERAND_WALTER_FLASH_CALL:
+        return (const void *)&walter_flash_count;
+    case SH4_OPERAND_CONTACT_COUNT_CALL:
+        return (const void *)&contact_count;
+    case SH4_OPERAND_FOLLOWER_TICK_CALL:
+        return (const void *)&follower_tick;
+    case SH4_OPERAND_FINALE_TICK_CALL:
+        return (const void *)&finale_tick;
+    case SH4_OPERAND_FILTER_STEP_CALL:
+        return (const void *)&filter_step;
+    case SH4_OPERAND_FADE_SET_CALL:
+        return (const void *)&fade_set;
+    case SH4_OPERAND_PLAY_RATE_CALL:
+        return (const void *)&play_rate;
     default:
         return NULL;
     }
@@ -1873,6 +2155,10 @@ static const void *stub_abs(Sh4Operand operand)
         return (const void *)&street_ped_spawner;
     case SH4_OPERAND_PASSER_CALLBACK:
         return (const void *)&object_passer;
+    case SH4_OPERAND_DOG_STUCK_DOUBLE: /* FCOMP qword: a double, not one of the floats below */
+        return (const void *)&g_dog_stuck;
+    case SH4_OPERAND_PARTS_TURN_DOUBLE:
+        return (const void *)&g_parts_turn;
     default:
         return NULL;
     }
@@ -1907,6 +2193,28 @@ static const volatile float *rate_constant(Sh4Operand operand)
         return &g_ease_20;
     case SH4_OPERAND_RATE_FLOAT:
         return &g_rate_float;
+    case SH4_OPERAND_FIGURE_FADE:
+        return &g_figure_fade;
+    case SH4_OPERAND_SMOKE_FADE:
+        return &g_smoke_fade;
+    case SH4_OPERAND_DOG_WEAVE_RUN:
+        return &g_dog_weave_run;
+    case SH4_OPERAND_DOG_WEAVE_WALK:
+        return &g_dog_weave_walk;
+    case SH4_OPERAND_DOG_HEAD:
+        return &g_dog_head;
+    case SH4_OPERAND_DOG_HEAD_NEG:
+        return &g_dog_head_neg;
+    case SH4_OPERAND_MEDALLION_FLOOR:
+        return &g_medallion_floor;
+    case SH4_OPERAND_EASE_10:
+        return &g_ease_10;
+    case SH4_OPERAND_BREATH_DECAY:
+        return &g_breath_decay;
+    case SH4_OPERAND_HEAD_SHARE:
+        return &g_head_share;
+    case SH4_OPERAND_HEAD_KEEP:
+        return &g_head_keep;
     case SH4_OPERAND_FLAME_FOLLOW:
         return &g_flame_follow;
     case SH4_OPERAND_FLAME_TAIL_30:
@@ -2270,6 +2578,12 @@ void patch_bind_operands(Sh4Site *sites, int count, int rate)
         case SH4_OPERAND_HP_MID_WRAP:
             imm = (uint32_t)((24 * rate + 15) / 30);
             break;
+        case SH4_OPERAND_IDLE_TICKS:
+            imm = (uint32_t)((540 * rate + 15) / 30);
+            break;
+        case SH4_OPERAND_MEDALLION_FLOOR_IMM:
+            imm = float_bits((float)(0.01 * k));
+            break;
         default: {
             const void *rel = stub_rel(site->operand);
             const void *callback = stub_abs(site->operand);
@@ -2445,6 +2759,22 @@ static const char *knob_name(int knob)
         return "tick_approach";
     case SH4_KNOB_TICK_EILEEN_POSE:
         return "tick_eileen_pose";
+    case SH4_KNOB_TICK_DOGS:
+        return "tick_dogs";
+    case SH4_KNOB_TICK_GRAB:
+        return "tick_grab";
+    case SH4_KNOB_TICK_MEDALLION:
+        return "tick_medallion";
+    case SH4_KNOB_TICK_LOOK_AT:
+        return "tick_look_at";
+    case SH4_KNOB_TICK_CAMERA:
+        return "tick_camera";
+    case SH4_KNOB_TICK_HENRY:
+        return "tick_henry";
+    case SH4_KNOB_TICK_WALKERS:
+        return "tick_walkers";
+    case SH4_KNOB_TICK_PLAY_TIME:
+        return "tick_play_time";
     default:
         return "none";
     }

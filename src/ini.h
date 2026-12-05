@@ -68,6 +68,14 @@ typedef struct Sh4Config {
     int tick_crossfade; /* 1 = blends between two animation clips (0x419500) last as long as at 30 Hz, for every character */
     int tick_rumble; /* 1 = gamepad vibration (0x4F81B0) lasts as long as at 30 Hz */
     int tick_approach; /* 1 = Henry is eased to a fixed place (0x5424F0) and turned to an interaction (0x5010E0) as at 30 Hz */
+    int tick_dogs; /* 1 = dogs turn, weave, turn their heads and step as at 30 Hz, and give up a chase when stuck as at 30 Hz (0x48D560, 0x48D3E0, 0x48C9D0, 0x48C250, 0x48D9C0) */
+    int tick_grab; /* 1 = shaking off a grab takes as much movement as at 30 Hz (0x53C716) */
+    int tick_medallion; /* 1 = the least damage the Saint Medallion does to ghosts is the same per second (0x53ABAB, 0x53ABF4) */
+    int tick_look_at; /* 1 = the first-person view turns to an object (0x4FFDA0) and back to level (0x52DD5D) at its 30 Hz speed */
+    int tick_camera; /* 1 = the third-person camera follows Henry's height at its 30 Hz speed (0x4FE7D8) */
+    int tick_henry; /* 1 = Henry's idle animation, breathlessness and head turn at their 30 Hz speed (0x5385E7, 0x538596, 0x534150) */
+    int tick_walkers; /* 1 = the follower in world 2 (0x4ED000) and Eileen in the last fight (0x44B110) walk, turn and wait as at 30 Hz */
+    int tick_play_time; /* 1 = the play time in the save list and on the result screen is divided by the rate of the game, not of the menu (0x4F7609, 0x4F75DD) */
     int tick_eileen_pose; /* 1 = Eileen's head turn (0x43D950) and foot placement (0x43D120, 0x43D290, 0x43D3E0) move as at 30 Hz */
     int tick_eileen;      /* 1 = Eileen (update 0x44ADE0) decides, waits and recovers on 30 ticks a second and walks with steps x 30/rate on every tick */
     int tick_voice_sync;  /* 1 = the voice play position for synced subtitles (CALL 0x40D390 at 0x40BB9A, ticks x 100/30) is scaled by 30/rate */
