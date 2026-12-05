@@ -165,11 +165,33 @@ static int g_menu;        /* [dev] quicksave_menu, after the code check */
 
 typedef void(__cdecl *SoundFn)(int id);
 
+/* Outside free play (docs/validation/12-quickload-death-2026-12-05.md):
+ * - Henry dying (HP <= 0, player state 100/101 = the death clip, the world
+ *   still running, stack [6, 2, 1, n != 0/3]): the key cuts the death short with
+ *   the quit's teardown at once (fade state 3, overlay alpha 0x80, as at the end
+ *   of the fade), so the game's own exit to the title cannot start inside our
+ *   fade. Shift + key then loads like the free-play key; the key alone goes
+ *   through the title to the game's own load list.
+ * - The game's exit after the death (HP <= 0, stack [6, 2, 1, 3], [6, 2, 2..],
+ *   [6, 3]): the key waits for the title the game is going to and continues
+ *   from there, through the title.
+ * - The title menu (stack [3, ...]): Shift + key chooses Load and the latest
+ *   slot; the key alone chooses Load and stops at the list.
+ * - The game's own load list (stack [4, 2, 7]): Shift + key confirms the
+ *   latest slot. */
+#define VA_HP 0x010A0F28u             /* player HP (float) */
+#define VA_QUIT_ALPHA 0x00ED5770u     /* quit fade overlay alpha, 0..0x80 */
+#define QUIT_ALPHA_FULL 0x80
+#define QUIT_TEARDOWN 3               /* 0x0107BF60 = 3: teardown on the next loop pass (0x415163) */
+#define PSTATE_DEATH 100              /* 100: the death clip; 101: its end */
+#define GAME_STATE_TITLE 3
+
 static int g_ql;                  /* [dev] quickload, after the code check */
 static volatile int g_ql_mode;    /* 1 while the save screen is open as a load list */
-static int g_ql_slot = -1;        /* 0-based slot to load */
+static int g_ql_slot = -1;        /* 0-based slot to load, -1 = open the list only */
 static int g_ql_stage;            /* 0 idle, 1 quit fade, 2 title, 3 load list, 4 direct load running */
 static int g_ql_direct;           /* [dev] quickload = 2, after the code check */
+static int g_ql_title;            /* this load goes through the title even when direct is on */
 
 /* What the direct load relies on: the teardown before Present, the load
  * state's handler, the slot reader and the load screen's last step. */
@@ -377,7 +399,8 @@ void quickload_configure(int mode)
     g_ql_direct = (g_ql && mode == 2 && direct_code_ok()) ? 1 : 0;
     if (g_ql) {
         log_line(0, "quickload: key 0x%02X opens the save screen as a load list; Shift + key loads "
-                    "the latest save; %s (dev; free play only)", sh4_hotkey(SH4_KEY_QUICKLOAD),
+                    "the latest save; %s (dev; in free play, while Henry dies, after the death, at the "
+                    "title and in the load list)", sh4_hotkey(SH4_KEY_QUICKLOAD),
                  g_ql_direct ? "loads directly" : "loads through the title");
     } else if (mode) {
         log_warn("quickload: [dev] quickload = %d needs [keys] quickload; off", mode);
@@ -561,6 +584,7 @@ static void quickload_start(int slot)
         return;
     }
     g_ql_slot = slot;
+    g_ql_title = 0;
     *(volatile int32_t *)(uintptr_t)VA_QUIT_SOUND = 1;
     *(volatile int32_t *)(uintptr_t)VA_LOOP_FADE = 1;
     g_ql_stage = 1;
@@ -577,6 +601,7 @@ static void quickload_abort(const char *why)
     osd_show_quicksave("Quick load stopped; load from the title", 1);
     g_ql_stage = 0;
     g_ql_slot = -1;
+    g_ql_title = 0;
 }
 
 static void log_heap(const char *when)
@@ -667,8 +692,8 @@ static void quickload_frame(void)
     __try {
         switch (g_ql_stage) {
         case 1: /* quit fade, then the title */
-            if (*stack_at(0) == 3) {
-                if (g_ql_direct && quickload_direct(g_ql_slot)) {
+            if (*stack_at(0) == GAME_STATE_TITLE) {
+                if (g_ql_direct && !g_ql_title && g_ql_slot >= 0 && quickload_direct(g_ql_slot)) {
                     g_ql_stage = 4;
                     break;
                 }
@@ -693,6 +718,12 @@ static void quickload_frame(void)
             break;
         case 3: /* the load list is up: confirm the slot */
             if (*stack_at(0) == GAME_STATE_LOAD && *stack_at(1) == 2 && *stack_at(2) == LOAD_LIST_STATE) {
+                if (g_ql_slot < 0) {
+                    log_line(0, "quickload: the load list is open");
+                    g_ql_stage = 0;
+                    g_ql_title = 0;
+                    break;
+                }
                 if (!slot_used(g_ql_slot)) {
                     quickload_abort("the slot is empty in the load list");
                     break;
@@ -702,6 +733,7 @@ static void quickload_frame(void)
                 log_line(0, "quickload: load list -> slot %d", g_ql_slot + 1);
                 g_ql_stage = 0;
                 g_ql_slot = -1;
+                g_ql_title = 0;
             } else if (*stack_at(0) == 6) {
                 quickload_abort("back in game");
             }
@@ -714,6 +746,7 @@ static void quickload_frame(void)
                 log_heap("in play");
                 g_ql_stage = 0;
                 g_ql_slot = -1;
+                g_ql_title = 0;
             } else if (*stack_at(0) == 3) {
                 quickload_abort("the game went to the title");
             }
@@ -724,9 +757,89 @@ static void quickload_frame(void)
     }
 }
 
+static void quickload_refuse(const char *why)
+{
+    char text[64];
+    log_line(0, "quickload: not now (%s)", why);
+    _snprintf_s(text, sizeof(text), _TRUNCATE, "Quick load refused: %s", why);
+    osd_show_quicksave(text, 1);
+    MessageBeep(MB_ICONHAND);
+}
+
+/* Outside free play (see the note at VA_HP). Returns 1 when the key was
+ * handled here, 0 when the free-play rules apply. */
+static int quickload_key_outside_play(int shift)
+{
+    int s0 = *stack_at(0), s1 = *stack_at(1), s2 = *stack_at(2), s3 = *stack_at(3);
+    int slot = -1;
+    int dying = 0, exiting = 0;
+    char text[64];
+    if (s0 == GAME_STATE_LOAD && s1 == 2 && s2 == LOAD_LIST_STATE) {
+        if (!shift) {
+            osd_show_quicksave("The load list is open", 0);
+            return 1;
+        }
+    } else if (s0 == 6) {
+        if (!(*(volatile float *)(uintptr_t)VA_HP <= 0.0f) || blocked_reason() == NULL) {
+            return 0;
+        }
+        dying = s1 == 2 && s2 == 1 && s3 != 0 && s3 != 3 && rd(VA_PSTATE) >= PSTATE_DEATH &&
+                rd(VA_PSTATE) <= PSTATE_DEATH + 1 && rd(VA_MENU) == 0 && rd(VA_MENU_REQ) == 0 &&
+                rd(VA_LOOP_FADE) == 0 && !g_menu_open;
+        exiting = (s1 == 2 && s2 == 1 && s3 == 3) || (s1 == 2 && s2 >= 2) || s1 == 3;
+        if (!dying && !exiting) {
+            return 0;
+        }
+    } else if (s0 != GAME_STATE_TITLE) {
+        return 0;
+    }
+    if (shift) {
+        slot = rd(VA_CARD_DIR + 4u);
+        if (!slot_used(slot)) {
+            quickload_refuse("no latest save; the key alone opens the list");
+            return 1;
+        }
+    }
+    g_ql_slot = slot;
+    g_ql_since = GetTickCount();
+    if (s0 == GAME_STATE_LOAD) {
+        g_ql_title = 1;
+        g_ql_stage = 3;
+        log_line(0, "quickload: from the load list: slot %d", slot + 1);
+    } else if (s0 == GAME_STATE_TITLE) {
+        g_ql_title = 1;
+        g_ql_stage = 2;
+        log_line(0, "quickload: from the title: %s", slot >= 0 ? "latest save" : "load list");
+    } else if (dying) {
+        /* The quit's teardown on the next loop pass, as at the end of its fade. */
+        g_ql_title = slot < 0;
+        *(volatile int32_t *)(uintptr_t)VA_QUIT_SOUND = 1;
+        *(volatile int32_t *)(uintptr_t)VA_QUIT_ALPHA = QUIT_ALPHA_FULL;
+        *(volatile int32_t *)(uintptr_t)VA_LOOP_FADE = QUIT_TEARDOWN;
+        g_ql_stage = 1;
+        log_line(0, "quickload: Henry is dying (player state %d, stack %d %d %d %d): %s (world %d scene %d)",
+                 rd(VA_PSTATE), s0, s1, s2, s3, slot >= 0 ? "loading the latest save" : "to the load list",
+                 rd(VA_WORLD), rd(VA_SCENE));
+    } else {
+        /* The game is already on its way to the title: wait for it. */
+        g_ql_title = 1;
+        g_ql_stage = 1;
+        log_line(0, "quickload: after the death (stack %d %d %d %d): waiting for the title, then %s", s0, s1,
+                 s2, s3, slot >= 0 ? "the latest save" : "the load list");
+    }
+    if (slot >= 0) {
+        _snprintf_s(text, sizeof(text), _TRUNCATE, "Loading slot %d", slot + 1);
+    } else {
+        _snprintf_s(text, sizeof(text), _TRUNCATE, "Opening the load list");
+    }
+    osd_show_quicksave(text, 0);
+    return 1;
+}
+
 static void quickload_key(void)
 {
     int down = sh4_hotkey_down(SH4_KEY_QUICKLOAD);
+    int shift;
     const char *why;
     if (!down || g_ql_was_down || !game_has_focus()) {
         g_ql_was_down = down;
@@ -736,7 +849,16 @@ static void quickload_key(void)
     if (g_ql_stage != 0) {
         return;
     }
-    if (GetAsyncKeyState(VK_SHIFT) & 0x8000) {
+    shift = (GetAsyncKeyState(VK_SHIFT) & 0x8000) != 0;
+    __try {
+        if (quickload_key_outside_play(shift)) {
+            return;
+        }
+    } __except (1) {
+        log_warn("quickload: reading the game state faulted");
+        return;
+    }
+    if (shift) {
         int slot = rd(VA_CARD_DIR + 4u);
         why = blocked_reason();
         if (why == NULL && !slot_used(slot)) {

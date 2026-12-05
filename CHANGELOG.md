@@ -15,6 +15,8 @@ are tested, the changes below come from the code and have not been compared in g
 - `[tick] look_at`, `[tick] camera`, `[tick] henry`: the first-person turn to an object, the third-person camera's height, and Henry's idle animation,
   breathing and head turn at their 30 Hz speed.
 - `[tick] play_time`: the save list showed twice the time played at 60 Hz. The save file is not changed.
+- Developer `[keys] quickload` also works while Henry dies, after his death, at the title and in the game's load list: the key opens the
+  load list, Shift + the key loads the latest save (`docs/validation/12-quickload-death-2026-12-05.md`; tested by the owner).
 
 ### Changed
 

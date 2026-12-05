@@ -374,6 +374,22 @@ screen `0x571B40` shows its list (`[4, 2, 7]`) it sets the cursor `0x013D1A0C` a
 100, as confirming a slot does. A stage that does not arrive within 60 s stops the quick load
 with a log line.
 
+Outside free play (after 0.7.0, `docs/validation/12-quickload-death-2026-12-05.md`) the key
+is also taken in four places; the key alone ends in the game's own load list, Shift + the key
+loads the latest slot:
+
+- **Henry dying**: HP `0x010A0F28` <= 0, player state 100 or 101 (the death clip, then its
+  end), stack `[6, 2, 1, n]` with n not 0 or 3, no menu, loop fade 0. The DLL sets the quit fade
+  to its last state (`0x0107BF60 = 3`, overlay alpha `0x00ED5770 = 0x80`), so the teardown at
+  `0x415163` runs on the next loop pass: the game cannot start its own exit (stack
+  `[6, 2, 1, 3]`) halfway through a 32-pass fade. Shift + key then loads as in free play (direct
+  with `quickload = 2`); the key alone goes through the title.
+- **After the death**: HP <= 0 and the game's own exit under way (`[6, 2, 1, 3]`,
+  `[6, 2, 2..]`, `[6, 3]`, observed 12:08:05–12:08:10 in the 2026-12-05 run). The DLL changes
+  nothing; it waits for the title (state 3) and goes on from there through the title.
+- **Title** (state 3): the title steps above, from "Load".
+- **The game's load list** (`[4, 2, 7]`): Shift + key sets the cursor and state 100.
+
 With `[dev] quickload = 2` the load skips the title (about 2 s from key to play,
 `docs/validation/11-quickload-direct-2026-12-03.md`). The quit fade is the
 same. Its teardown in the main loop (`0x415163`–`0x4151B7`: `0x414A00`, stack cleared to `[3]`,
