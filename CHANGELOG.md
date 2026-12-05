@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+### Added
+
+- `[debug] site_hits` (developer, off): counts how often the game reaches each patch site that calls into the DLL, split by rate, and
+  writes the counts per key and per site to the log at exit and with the F12 report. For the owner's test runs before 1.0.0
+  (`docs/validation/13-key-evidence-2026-12-05.md`).
+
 ### Changed
 
 - On any exe other than the GOG build the mod was verified on (size and sha256 of the running exe, whatever its file name), the mod now

@@ -110,6 +110,7 @@ typedef struct Sh4Config {
     unsigned debug_watch2;  /* [debug] watch2: second address */
     unsigned debug_exec1;   /* [debug] exec1: function for the F6 call watch (0 = off) */
     unsigned debug_exec2;   /* [debug] exec2: second function */
+    int debug_site_hits;    /* [debug] site_hits: 1 = count how often the game reaches each redirected CALL, per rate */
     int debug_crash_log;    /* [debug] crash_log: 1 = log address, registers and return addresses of a crash in the exe */
     int debug_watch_file;   /* [debug] watch_file: 1 = arm the write watch while sh4_60fps_watch.txt exists in the game folder */
     int debug_cam;          /* [debug] cam: 1 = log the third-person camera aim per tick while panning */

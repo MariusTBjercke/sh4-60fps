@@ -71,7 +71,7 @@ What 0.1.0 contains (each item has its evidence in `docs/validation/`):
   inertia `0x4FE890`, `docs/validation/09-mouse-2026-11-30.md`).
 - **Hotkeys** (`[keys]`): F7 60 ↔ 30 Hz by default; the developer keys (watch, replay modes,
   telemetry mark; F6/F8/F9/F11 before 0.1.0) are off until set.
-- **Diagnostics**: `[debug]` watch/exec/trace/dialogue/entities/cam; `[dev] skip_intro`.
+- **Diagnostics**: `[debug]` watch/exec/trace/dialogue/entities/cam/site_hits; `[dev] skip_intro`.
 - **Bug report key** (0.2.0; `[keys] report`, F12 in the shipped ini): writes
   `sh4_60fps_report_<date>_<time>.txt` with world/scene (`0xFD5A90`/`0xFD5A94`), player values and
   tick timing over the last 60 s plus the log (`docs/validation/10-report-key-2026-12-01.md`).

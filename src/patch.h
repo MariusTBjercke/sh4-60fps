@@ -32,6 +32,9 @@ void patch_set_debug_cam(int on);
 void patch_set_mouse_pan(int vkey, int invert_x, int invert_y, int range_x_deg, int range_y_deg);
 void patch_bind_operands(Sh4Site *sites, int count, int rate);
 
+/* The ini-style name of a knob ("tick_haunting"), for logs. */
+const char *patch_knob_name(int knob);
+
 /* Best effort: put back the original bytes of every site this process patched. */
 void patch_restore(void);
 

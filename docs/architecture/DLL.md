@@ -237,6 +237,7 @@ watch1         = 0   ; hex address: F6 arms a hardware write watch on the main t
 watch2         = 0   ; a second address for the same watch
 exec1          = 0   ; hex address of a function: F6 also logs its callers and first two arguments (execute breakpoint)
 exec2          = 0   ; a second function
+site_hits      = 0   ; 1 = count how often the game reaches each patch site that calls into the DLL (every `call` site and the callback pushes), split by the rate at the time; the counts per key and per site go to the log at exit and with the [keys] report file (src/sitehits.c, observe only)
 crash_log      = 0   ; 1 = a vectored exception handler logs a crash in the exe (address, registers, code bytes, return addresses into the exe on the stack) to sh4_60fps.log, then lets the game crash as before (src/crashlog.c)
 watch_file     = 0   ; 1 = also arm the write watch while sh4_60fps_watch.txt (one or two hex addresses) exists in the game folder, and disarm and log the writers when it is removed; for heap addresses a script finds at run time (local/scripts-2026-12-01/stepwatch.py)
 trace1         = 0   ; hex address: log every change of this dword with time and tick (trace1..trace4, observe only)

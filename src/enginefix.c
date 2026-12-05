@@ -11,6 +11,7 @@
 #include "quicksave.h"
 #include "paths.h"
 #include "report.h"
+#include "sitehits.h"
 #include "sh4.h"
 #include "sites.h"
 #include "telemetry.h"
@@ -579,6 +580,9 @@ static void on_process_attach(HINSTANCE instance)
     patch_set_mouse_pan(config.input_pan_key, config.input_pan_invert_x, config.input_pan_invert_y,
                         config.input_pan_range_x, config.input_pan_range_y);
     patch_bind_operands(g_sites, SH4_SITE_COUNT, effective_fps);
+    if (config.debug_site_hits && build_ok) {
+        site_hits_bind(g_sites, SH4_SITE_COUNT, effective_fps);
+    }
     if (config.input_mouse_look) {
         log_line(0, "input: first-person mouse look 1:1, sensitivity x %d%% y %d%% of 1/360 rad per count",
                  config.input_mouse_sens_x, config.input_mouse_sens_y);
@@ -646,6 +650,7 @@ static void on_process_detach(int process_terminating)
     trace_stop();
     report_stop();
     entity_probe_stop();
+    site_hits_dump("exit");
     patch_restore();
     if (process_terminating) {
         log_line(0, "process exit");

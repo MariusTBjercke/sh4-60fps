@@ -1,4 +1,5 @@
 #include "patch.h"
+#include "sitehits.h"
 
 #include "log.h"
 #include "quicksave.h"
@@ -2237,6 +2238,7 @@ static const volatile float *rate_constant(Sh4Operand operand)
 
 void patch_rate_changed(int rate)
 {
+    site_hits_rate(rate);
     if (rate > 0) {
         g_scene_step = 30.0f / (float)rate;
         spring_rate(rate);
@@ -2785,6 +2787,11 @@ static const char *knob_name(int knob)
     default:
         return "none";
     }
+}
+
+const char *patch_knob_name(int knob)
+{
+    return knob_name(knob);
 }
 
 void patch_apply(Sh4Site *sites, int count, Sh4PatchSummary *summary)

@@ -4,6 +4,7 @@
 #include "log.h"
 #include "paths.h"
 #include "sh4.h"
+#include "sitehits.h"
 #include "ticktoggle.h"
 
 #include <share.h>
@@ -358,6 +359,7 @@ static void write_report(double t, const Sample *now)
     }
     line(f, "");
 
+    site_hits_dump("report");
     line(f, "Log so far (sh4_60fps.log):");
     log_line(0, "report: writing %ls", name);
     copy_log(f);

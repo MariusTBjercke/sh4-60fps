@@ -201,6 +201,7 @@ void ini_defaults(Sh4Config *config)
     config->debug_exec2 = 0;
     config->debug_watch_file = 0;
     config->debug_crash_log = 0;
+    config->debug_site_hits = 0;
     config->debug_dialogue = 0;
     config->debug_entities = 0;
     config->debug_cam = 0;
@@ -602,6 +603,10 @@ static void apply_key(Sh4Config *config, const char *section, const char *key,
         }
         if (_stricmp(key, "crash_log") == 0) {
             set_int(&config->debug_crash_log, value, 0, 1, section, key, line);
+            return;
+        }
+        if (_stricmp(key, "site_hits") == 0) {
+            set_int(&config->debug_site_hits, value, 0, 1, section, key, line);
             return;
         }
         if (_stricmp(key, "watch_file") == 0) {
