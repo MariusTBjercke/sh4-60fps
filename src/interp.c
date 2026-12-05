@@ -145,7 +145,6 @@ void interp_configure(const Sh4Config *config)
     g_checked_combined = 0;
     g_max_distance = 0.0f;
     g_max_angle = 0.0f;
-    write_u32(SH4_VA_SKIP_UPDATE, 0);
 
     if (config == NULL || (config->interp_camera != 1 && config->interp_camera != 2)) {
         return;
@@ -167,6 +166,9 @@ void interp_configure(const Sh4Config *config)
         return;
     }
 
+    /* The game's own flag, written only when the prototype runs: with [interp] off the
+     * DLL touches no game memory here (it may not be the supported build). */
+    write_u32(SH4_VA_SKIP_UPDATE, 0);
     g_enabled = 1;
     g_blend_enabled = config->interp_camera == 1;
     if (g_blend_enabled) {

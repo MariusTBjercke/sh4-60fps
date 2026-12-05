@@ -45,8 +45,8 @@ Known issues (60 Hz):
   60 Hz.
 - Loading videos and a few tick-counted effects are not adjusted yet.
 - Menus run at 30 Hz on purpose (several count time in ticks).
-- Built for the GOG release; another exe skips the patches that do not
-  match and says so in the log.
+- Built for the GOG release. On another exe the mod changes nothing in
+  the game (stock 30 Hz) and the log says so.
 If something runs at the wrong speed, F7 shows whether it is the 60 Hz tick.
 
 License: MIT (sh4_60fps_LICENSE.txt).

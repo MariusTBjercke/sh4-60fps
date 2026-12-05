@@ -1,5 +1,19 @@
 # Changelog
 
+## [Unreleased]
+
+### Changed
+
+- On any exe other than the GOG build the mod was verified on (size and sha256 of the running exe, whatever its file name), the mod now
+  changes nothing in the game: the ini is ignored, no patch site is read or written, F7 is off, and the log says so. Before, each site
+  whose bytes matched was applied, which on another build could give 60 Hz with some fixes missing.
+
+### Fixed
+
+- At start-up the DLL wrote one word of game memory (the `[interp]` prototype's flag `0x00ED576C`) even with `[interp]` off. It is now
+  written only when the prototype runs. Harmless on the GOG build (the word is 0 there), but on another exe it can fault while the DLL loads (it did in a test host,
+  `docs/validation/13-build-check-2026-12-05.md`).
+
 ## [0.8.1] - 2026-12-05
 
 A fix for a crash at the start of the last fight at 60 Hz. The owner has now played the game through to its end at 60 Hz, and the last fight

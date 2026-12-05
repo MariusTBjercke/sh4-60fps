@@ -482,6 +482,7 @@ static void on_process_attach(HINSTANCE instance)
     Sh4PatchSummary summary;
     KnobState knobs;
     int effective_fps = 30;
+    int build_ok = 0;
 
     if (!sh4_module_dir(instance, dir)) {
         return;
@@ -495,23 +496,33 @@ static void on_process_attach(HINSTANCE instance)
         log_file_info(L"dll", self, self_size, self_sha256);
     }
 
+    /* The running exe, whatever its file name. Every site, stub and return address
+     * was proven on one build; on any other the mod changes nothing in the game
+     * (a partial patch is worse than the stock 30 Hz). */
     exe[0] = L'\0';
-    if (sh4_path_join(exe, dir, SH4_EXE_NAME) && sh4_file_info(exe, &exe_size, exe_sha256)) {
-        int matches = exe_size == SH4_EXE_SIZE && _stricmp(exe_sha256, SH4_EXE_SHA256) == 0;
-        log_line(0, "build: %ls size=%llu sha256=%s match=%s", SH4_EXE_NAME, exe_size, exe_sha256,
-                 matches ? "yes" : "no");
-        if (!matches) {
-            log_warn("build: installed exe is not the build data/sites.json was verified against; "
-                     "the site lines below decide what is safe");
-        }
+    if (GetModuleFileNameW(NULL, exe, MAX_PATH) > 0 && sh4_file_info(exe, &exe_size, exe_sha256)) {
+        build_ok = exe_size == SH4_EXE_SIZE && _stricmp(exe_sha256, SH4_EXE_SHA256) == 0;
+        log_line(0, "build: %ls size=%llu sha256=%s match=%s", exe, exe_size, exe_sha256,
+                 build_ok ? "yes" : "no");
     } else {
-        log_warn("build: cannot read %ls", exe);
+        log_warn("build: cannot read the game exe %ls", exe);
+    }
+    if (!build_ok) {
+        log_warn("build: not the supported game (GOG Silent Hill 4, %ls, %u bytes, sha256 %.8s...); "
+                 "sh4_60fps.ini is ignored and nothing in the game is changed",
+                 SH4_EXE_NAME, SH4_EXE_SIZE, SH4_EXE_SHA256);
     }
 
     chain_init(dir);
 
     ini_defaults(&config);
     ini_load(dir, &config);
+    if (!build_ok) {
+        int level = config.core_log;
+        ini_defaults(&config);
+        config.core_log = level;
+        config.keys[SH4_KEY_RATE] = 0;
+    }
     ini_set_hotkeys(&config);
     log_set_level(config.core_log);
 
@@ -578,15 +589,21 @@ static void on_process_attach(HINSTANCE instance)
                  config.input_pan_level ? ", level aim" : "");
     }
 
-    patch_apply(g_sites, SH4_SITE_COUNT, &summary);
-    log_line(0, "sites: %d/%d verified, %d disabled", summary.verified, summary.total,
-             summary.disabled);
-    if (summary.verify_failed != 0 || summary.write_failed != 0 || summary.blocked != 0) {
-        log_line(0, "patches: %d applied, %d disabled, %d blocked, %d verify-failed, %d write-failed",
-                 summary.applied, summary.disabled, summary.blocked, summary.verify_failed,
-                 summary.write_failed);
+    if (!build_ok) {
+        /* Not even read: on another build a site's RVA may lie outside the image. */
+        memset(&summary, 0, sizeof(summary));
+        log_line(0, "sites: not checked (unsupported build); patches: 0 applied");
     } else {
-        log_line(0, "patches: %d applied, %d disabled", summary.applied, summary.disabled);
+        patch_apply(g_sites, SH4_SITE_COUNT, &summary);
+        log_line(0, "sites: %d/%d verified, %d disabled", summary.verified, summary.total,
+                 summary.disabled);
+        if (summary.verify_failed != 0 || summary.write_failed != 0 || summary.blocked != 0) {
+            log_line(0, "patches: %d applied, %d disabled, %d blocked, %d verify-failed, %d write-failed",
+                     summary.applied, summary.disabled, summary.blocked, summary.verify_failed,
+                     summary.write_failed);
+        } else {
+            log_line(0, "patches: %d applied, %d disabled", summary.applied, summary.disabled);
+        }
     }
 
     if (knobs.present || knobs.fps_global) {

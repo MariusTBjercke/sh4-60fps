@@ -103,6 +103,15 @@ typedef struct {
 
 Rules:
 
+* Supported build first (since 1.0.0). At attach the DLL hashes the running exe
+  (`GetModuleFileNameW(NULL)`, whatever its file name). If size or sha256 differ from the build
+  `data/sites.json` was proven on (`SH4_EXE_SIZE`/`SH4_EXE_SHA256` in the generated header), the ini is
+  ignored, the code defaults apply with F7 off, no site is read or written, and the log says
+  `build: not the supported game ...` and `sites: not checked (unsupported build); patches: 0 applied`.
+  The stubs return into the exe at fixed addresses and some copy the instructions they replace, so a
+  per-site byte check alone could pass a partial patch on another build, which is worse than the
+  stock 30 Hz. The `[core] log` level is kept. Nothing else in the DLL may touch game memory at attach
+  unless its key is on (the `[interp]` prototype resets its flag only when it runs).
 * Verify before write. On mismatch: skip that site, log `verify-failed <id>`, continue. A partial
   patch is better than a corrupted process, and the log says which one is missing.
 * Verify disabled sites too, without writing them: the line ends in `(disabled)`. That is how the

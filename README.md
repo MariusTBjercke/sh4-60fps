@@ -11,7 +11,7 @@ changed.
 ## Install
 
 Needs the **GOG version** (`SILENT HILL 4.exe`, file version 1.0.0.1). Other versions are untested.
-On another exe, the patches whose bytes do not match are skipped and the log says so.
+On another exe the mod changes nothing in the game: the game runs as stock 30 Hz and the log says so.
 
 1. Close the game.
 2. Extract the zip from the [releases](https://github.com/MariusTBjercke/sh4-60fps/releases) into
