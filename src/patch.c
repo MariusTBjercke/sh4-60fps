@@ -1179,15 +1179,22 @@ static __declspec(naked) void follower_tick(void)
     }
 }
 
-/* Replaces CALL 0x445D50 at 0x44B1B8. EDI = entity, ESI = work. She walks in states 1 to 3; from state 4 on
- * an animation moves her, and nothing is held. */
+/* Replaces CALL 0x445D50 at 0x44B1B8. EDI = entity, ESI = work. She walks in states 2 and 3; from state 4 on
+ * an animation moves her, and nothing is held. State 1 is one tick that falls through into state 2, whose
+ * first step (sub-state 0, 0x447240) picks her first clip (work +0x128); a held tick there left the clip at
+ * none and 0x43E670 read 0x28 from NULL at 0x43E775 (crash at the start of the fight, 2026-12-05). So the
+ * first tick of a state or sub-state, and any tick without a clip, runs in full. */
 static __declspec(naked) void finale_tick(void)
 {
     __asm {
         mov ax, word ptr [edi + 0x410]
-        dec ax
-        cmp ax, 2
+        sub ax, 2
+        cmp ax, 1
         ja run
+        cmp word ptr [edi + 0x412], 0
+        je run
+        cmp dword ptr [esi + 0x128], -1
+        je run
         push esi
         call walker_hold
         add esp, 4

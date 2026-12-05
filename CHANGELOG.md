@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+### Fixed
+
+- `[tick] walkers`: the game could crash at the start of the last fight at 60 Hz (about every other try). Eileen's first tick there was
+  held, so her first clip was never picked (`docs/validation/12-finale-crash-2026-12-05.md`).
+
 ### Changed
 
 - `[tick] enemy_rolls`: Walter stopped on his walk twice as often at 60 Hz (one more roll, `0x4A250B`). Found in a pass through the last fight
