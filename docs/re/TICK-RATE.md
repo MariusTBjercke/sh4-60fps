@@ -303,7 +303,9 @@ final boss unbeatable (`docs/re/PRIOR-ART.md`). Code read of the health path on 
 * **Still tick-counted (cosmetic):** the player's breathing value `+0x14` in `0x537C30` decays
   `× 0.998` per tick below 60. The idle counter `+0x18` switches to an idle variant after `0x21D`
   ticks (18 s at 30 Hz, 9 s at 60 Hz) and rolls `rand % 27` per tick. Not patched yet.
-* **Not found yet:** the final boss logic (the other old 60 fps report). It needs a save close to
+* **Final boss (2026-12-05, read only):** world 9 scene 2 places Walter (enemy type 16, update `0x4A4D60`) twice, the rotating parts and
+  Eileen; Walter's timers are per second and one per-tick roll was fixed (`docs/validation/12-final-fight-2026-12-05.md`). What broke the
+  old patches is still not known. Earlier note: the final boss logic (the other old 60 fps report). It needs a save close to
   the end or a separate RE pass.
 
 ## 6. Test protocol for a 60 Hz simulation build

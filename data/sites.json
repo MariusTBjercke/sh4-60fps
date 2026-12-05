@@ -4159,6 +4159,25 @@
       "note": "The contact hit stays active for two ticks (0x4CAFDB). The stub counts 30 ticks a second and leaves the flags of TEST EAX,EAX for the JNE. Read from the code; not yet tested in game."
     },
     {
+      "id": "tick-enemy-roll-4a250b",
+      "title": "Enemy per-tick roll: CALL 0x4215D0 at 0x4A250B",
+      "section": ".text",
+      "rva": "0xA250C",
+      "va": "0x4A250C",
+      "file_offset": "0xA170C",
+      "width": 4,
+      "original": "C0 F0 F7 FF",
+      "patched": "00 00 00 00",
+      "dll_operand": "ghost_roll_call",
+      "kind": "call",
+      "knob": "tick_enemy_rolls",
+      "signature": "E8 ?? ?? ?? ?? D8 1D C8 7D 5B 00 DF E0 F6 C4 05 7A 12 6A 02",
+      "signature_offset": 1,
+      "confidence": "candidate",
+      "evidence": "docs/validation/12-final-fight-2026-12-05.md",
+      "note": "Walter (enemy type 16, update 0x4A4D60, state 1 0x4A2450, walking to a point): rand < 0.1 to stop and turn (state 2), made in sub-state 1, which he re-enters every other tick near the point. A roll made per tick comes up twice as often per second at 60 Hz; the ghosts' wrapper returns rand x rate/30, so the chance per second is the stock one. Read from the code; not yet tested in game."
+    },
+    {
       "id": "tick-crawler-roll",
       "title": "Crawler pause roll: CALL 0x4215D0 at 0x47564D to the ghosts' DLL wrapper that returns the random value x rate/30",
       "section": ".text",

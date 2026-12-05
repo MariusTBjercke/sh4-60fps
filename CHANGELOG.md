@@ -1,5 +1,12 @@
 # Changelog
 
+## [Unreleased]
+
+### Changed
+
+- `[tick] enemy_rolls`: Walter stopped on his walk twice as often at 60 Hz (one more roll, `0x4A250B`). Found in a pass through the last fight
+  (`docs/validation/12-final-fight-2026-12-05.md`); not tested in game.
+
 ## [0.8.0] - 2026-12-05
 
 A second round through the game's code (`docs/validation/12-second-round-2026-12-05.md`). The water wheel, the torch, the first-person turn to a
