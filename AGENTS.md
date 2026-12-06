@@ -135,6 +135,9 @@ What 0.1.0 contains (each item has its evidence in `docs/validation/`):
 - **0.8.1** (owner-verified): `[tick] walkers` no longer crashes the start of the last fight at 60 Hz (Eileen's first tick was held;
   `12-finale-crash-2026-12-05.md`); the last fight played at 60 and 30 Hz with her walk at the same timing (`12-last-fight-2026-12-05.md`);
   Walter's per-tick stop roll `0x4A250B` under `enemy_rolls`.
+- **0.8.2** (owner-verified): `[tick] rumble` also patches the free-play tick list entry `0x62BC90`, the path that plays every
+  vibration in the game (the two calls it patched before were never reached in free play); the mod changes nothing on an unsupported
+  exe; developer `[debug] site_hits` (`13-key-evidence-2026-12-05.md`, `13-build-check-2026-12-05.md`).
 - **Interpolation prototype** (item 07, `[interp]`, off): D3D8 record/replay with a VS-constant
   blend. Superseded by strategy A for the release; kept for research
   (`docs/architecture/INTERPOLATION.md`).
@@ -234,7 +237,7 @@ Offsets below are virtual addresses in that build.
 ## Commands
 
 ```powershell
-python tools\verify-sites.py                  # 363/363 sites ok on the installed build
+python tools\verify-sites.py                  # 365/365 sites ok on the installed build
 python tools\verify-sites.py --search         # locate the same sites by signature
 python tools\verify-sites.py --json           # machine-readable, for scripts
 

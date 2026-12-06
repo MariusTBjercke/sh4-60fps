@@ -5,6 +5,6 @@
 
 #include <windows.h>
 
-#define SH4_VERSION "0.8.1"
+#define SH4_VERSION "0.8.2"
 #define SH4_INI_NAME L"sh4_60fps.ini"
 #define SH4_LOG_NAME L"sh4_60fps.log"

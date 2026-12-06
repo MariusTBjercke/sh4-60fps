@@ -1,6 +1,9 @@
 # Changelog
 
-## [Unreleased]
+## [0.8.2] - 2026-12-06
+
+Gamepad vibration now lasts as long at 60 Hz as at 30 Hz, and the mod changes nothing on an exe other than the GOG build it was
+verified on. From the owner's test runs towards 1.0.0 (`docs/validation/13-key-evidence-2026-12-05.md`).
 
 ### Added
 
