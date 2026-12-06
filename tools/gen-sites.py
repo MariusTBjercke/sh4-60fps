@@ -9,7 +9,7 @@ table cannot reach the compiler:
 
   * a site's width does not equal its original and patched byte counts,
   * width is not 1..8,
-  * the section is not .text or .rdata,
+  * the section is not .text, .rdata or .data,
   * the knob is not one of the declared SH4_KNOB_* values,
   * va is not image_base + rva,
   * two sites share an id,
@@ -31,7 +31,7 @@ ROOT = Path(__file__).resolve().parent.parent
 DATA = ROOT / "data" / "sites.json"
 OUT = ROOT / "src" / "sites.h"
 MAX_WIDTH = 8
-SECTIONS = {".text": "SH4_SECTION_TEXT", ".rdata": "SH4_SECTION_RDATA"}
+SECTIONS = {".text": "SH4_SECTION_TEXT", ".rdata": "SH4_SECTION_RDATA", ".data": "SH4_SECTION_DATA"}
 KNOBS = {
     "present_fps": "SH4_KNOB_PRESENT_FPS",
     "fps_global": "SH4_KNOB_FPS_GLOBAL",
@@ -267,6 +267,7 @@ OPERANDS = {
     "street_car_spawn_callback": "SH4_OPERAND_STREET_CAR_SPAWN_CALLBACK",
     "street_ped_spawn_callback": "SH4_OPERAND_STREET_PED_SPAWN_CALLBACK",
     "passer_callback": "SH4_OPERAND_PASSER_CALLBACK",
+    "rumble_list_callback": "SH4_OPERAND_RUMBLE_LIST_CALLBACK",
     "spin_step": "SH4_OPERAND_SPIN_STEP",
     "fadeout_step": "SH4_OPERAND_FADEOUT_STEP",
     "slide_step": "SH4_OPERAND_SLIDE_STEP",
@@ -439,7 +440,8 @@ def render(table: dict) -> str:
         "\n"
         "typedef enum Sh4Section {\n"
         "    SH4_SECTION_TEXT = 0,\n"
-        "    SH4_SECTION_RDATA = 1\n"
+        "    SH4_SECTION_RDATA = 1,\n"
+        "    SH4_SECTION_DATA = 2\n"
         "} Sh4Section;\n"
         "\n"
         + KNOB_ENUM

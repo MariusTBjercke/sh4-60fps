@@ -19,6 +19,11 @@
 - At start-up the DLL wrote one word of game memory (the `[interp]` prototype's flag `0x00ED576C`) even with `[interp]` off. It is now
   written only when the prototype runs. Harmless on the GOG build (the word is 0 there), but on another exe it can fault while the DLL loads (it did in a test host,
   `docs/validation/13-build-check-2026-12-05.md`).
+- `[tick] rumble` had no effect in free play: the game steps the gamepad vibration from its per-tick list of free play
+  (`0x62BC90`), not from the two calls the key patched, so a vibration still lasted half as long at 60 Hz. The list entry is now
+  patched as well (new site `tick-rumble-list`); owner: the vibration feels the same at 60 and 30 Hz
+  (`docs/validation/13-key-evidence-2026-12-05.md`).
+- `[debug] site_hits` printed `key none` for the `screen_fade` sites; the same name is used when a group of sites fails its check.
 
 ## [0.8.1] - 2026-12-05
 

@@ -2163,6 +2163,8 @@ static const void *stub_abs(Sh4Operand operand)
         return (const void *)&street_ped_spawner;
     case SH4_OPERAND_PASSER_CALLBACK:
         return (const void *)&object_passer;
+    case SH4_OPERAND_RUMBLE_LIST_CALLBACK: /* an entry of the free-play tick list, called with no arguments */
+        return (const void *)&rumble_step;
     case SH4_OPERAND_DOG_STUCK_DOUBLE: /* FCOMP qword: a double, not one of the floats below */
         return (const void *)&g_dog_stuck;
     case SH4_OPERAND_PARTS_TURN_DOUBLE:
@@ -2714,6 +2716,8 @@ static const char *knob_name(int knob)
         return "tick_knock";
     case SH4_KNOB_TICK_ANIM_STEP:
         return "tick_anim_step";
+    case SH4_KNOB_TICK_SCREEN_FADE:
+        return "tick_screen_fade";
     case SH4_KNOB_TICK_SCENE_JUMP:
         return "tick_scene_jump";
     case SH4_KNOB_TICK_SCENE_SPEED:

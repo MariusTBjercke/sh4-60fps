@@ -5978,6 +5978,25 @@
       "note": "The vibration player 0x4F81B0 runs once per tick and takes one from the duration of the current step (0x4F80D0, 0x4F81A0), so a rumble lasted half as long at 60 Hz. The motors are switched on and off only when a step changes. The stub returns on the ticks above 30 a second. Read from the code; not yet tested in game."
     },
     {
+      "id": "tick-rumble-list",
+      "title": "Gamepad vibration: 0x4F81B0 in the per-tick list of free play at 0x62BC90",
+      "section": ".data",
+      "rva": "0x22BC90",
+      "va": "0x62BC90",
+      "file_offset": "0x229690",
+      "width": 4,
+      "original": "B0 81 4F 00",
+      "patched": "00 00 00 00",
+      "dll_operand": "rumble_list_callback",
+      "kind": "immediate",
+      "knob": "tick_rumble",
+      "signature": "60 F6 4E 00 B0 81 4F 00 70 F6 4E 00",
+      "signature_offset": 4,
+      "confidence": "candidate",
+      "evidence": "docs/validation/13-key-evidence-2026-12-05.md",
+      "note": "In free play (state 6, step 2, sub-step 1) 0x4EF980 runs the zero-terminated list 0x62BD00[0x00FD5C20]; list 0 (0x62BC78) holds 0x4F81B0 as its seventh entry, the only pointer to it in the file. This is the path that plays a vibration in the game: the two direct calls (0x42D084, 0x4F92B9) had 0 site_hits while the owner felt vibrations at both rates (2026-12-06). The entry becomes the same stub as the calls, which returns on the ticks above 30 a second. Read from the code and the counts; the length at 60 Hz is not yet compared in game."
+    },
+    {
       "id": "tick-approach-x",
       "title": "Henry eased to a place: FMUL [0x5B7460] (0.2) at 0x542529",
       "section": ".text",
