@@ -143,7 +143,7 @@ What 0.1.0 contains (each item has its evidence in `docs/validation/`):
   (`docs/architecture/INTERPOLATION.md`).
 
 Open (`docs/re/TICK-RATE.md` §5.1, `docs/re/OPEN-QUESTIONS.md`): the owner's test of the keys new in 0.7.0 and 0.8.0, the window-look
-schedule (Q23; the knock jolt is fixed by `[tick] knock`), loading videos, route time delta (Q17), the dogs' state 19 jitter, OTSMod's own camera. Gamepad behaviour after the mouse changes is untested.
+schedule (Q23; the knock jolt is fixed by `[tick] knock`), the fade at the end of a video (`0x412CA0`, step `(30/fps)/36` per pass; the videos themselves run outside the tick), route time delta (Q17), the dogs' state 19 jitter, OTSMod's own camera. Gamepad behaviour after the mouse changes is untested.
 
 ## Environment
 

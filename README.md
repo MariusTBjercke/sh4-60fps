@@ -75,8 +75,9 @@ The developer sections (`[debug]`, `[interp]`, `[telemetry]`, more `[keys]`) are
   found so far are fixed; a few places are left out
   ([docs/re/TICK-IDIOMS.md](docs/re/TICK-IDIOMS.md)).
 - How Eileen is affected by the haunting, and her weapons, have had little testing at 60 Hz.
-- Loading videos and a few tick-counted effects are not adjusted yet
-  ([docs/re/TICK-RATE.md](docs/re/TICK-RATE.md) §5.1).
+- A few tick-counted effects are not adjusted yet ([docs/re/TICK-RATE.md](docs/re/TICK-RATE.md) §5.1).
+- The game's videos play at their own speed at both rates. Only the fade at the end of a video, or when you skip one, may be
+  slower at 60 Hz; that has not been measured yet.
 - A gamepad should behave as in the stock game. It has had less testing than mouse and keyboard.
 
 ## Why this is not a one-byte patch

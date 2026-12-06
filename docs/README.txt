@@ -43,7 +43,10 @@ Known issues (60 Hz):
   twice as often. The ones found so far are fixed.
 - Eileen's weapons and reaction to the haunting have had little testing at
   60 Hz.
-- Loading videos and a few tick-counted effects are not adjusted yet.
+- A few tick-counted effects are not adjusted yet.
+- The game's videos play at their own speed at both rates. Only the fade
+  at the end of a video, or when you skip one, may be slower at 60 Hz;
+  not measured yet.
 - Menus run at 30 Hz on purpose (several count time in ticks).
 - Built for the GOG release. On another exe the mod changes nothing in
   the game (stock 30 Hz) and the log says so.
